@@ -15,6 +15,9 @@
   button:hover { border-color:#cfcbe0; }
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
   button.icon { padding:6px 9px; }
+  /* a link that looks like the toolbar buttons */
+  a.btn-link { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--text); text-decoration:none; white-space:nowrap; }
+  a.btn-link:hover { border-color:#cfcbe0; }
 
   header { display:flex; align-items:center; gap:12px; padding:12px 20px; }
   header .title { flex:1; }
@@ -92,6 +95,7 @@
     <h1 id="gameTitle">Customize</h1>
     <div class="sub">Live customization · kéo thả file build vào trang</div>
   </div>
+  <a class="btn-link" href="huong-dan.html" target="_blank" rel="noopener" title="Mở hướng dẫn sử dụng trong tab mới">📖 Hướng dẫn</a>
   <button id="openFile" title="Mở file .html / .zip build, hoặc preview.config.json">📂 Mở file</button>
   <button id="openDir" title="Mở cả thư mục super-html (mọi network)">📁 Mở thư mục</button>
   <select id="variant" hidden title="Chọn bản build để preview"></select>
@@ -175,7 +179,7 @@ const SCHEMA = []; // [{ group, icon, desc, params: [...] }]
 function bootstrapScript(values, preview) {
   return `<script>(function(){
   var P = window.__PLAYABLE_PARAMETERS__ = window.__PLAYABLE_PARAMETERS__ || {};
-  var init = ${JSON.stringify(values)};
+  var init = ${JSON.stringify(values).replace(/</g, '\\u003c')};
   for (var k in init) P[k] = init[k];
   window.mainTheOneSdk = window.mainTheOneSdk || {
     getParameterValue: function (key) { return P[key] === undefined ? null : P[key]; }
@@ -219,7 +223,8 @@ function log(msg) { const el = $('#log'); el.textContent += msg + '\n'; el.scrol
 // ===== Thông số htmlOnly: sửa thẳng nội dung build (THAY THẾ asset gốc, không thêm) =====
 const PARAM = {};
 // Không gửi vào game: htmlOnly + audio (editor thay thẳng trong build)
-const runtimeVals = vals => Object.fromEntries(Object.entries(vals).filter(([k]) => !(PARAM[k] && (PARAM[k].htmlOnly || PARAM[k].type === 'audio'))));
+// Spine có spineSrc (PlayableConfig.spineSource): editor thay thẳng SkeletonData + ảnh page trong build, cũng không gửi
+const runtimeVals = vals => Object.fromEntries(Object.entries(vals).filter(([k]) => !(PARAM[k] && (PARAM[k].htmlOnly || PARAM[k].type === 'audio' || replaceableSpine(PARAM[k])))));
 
 // ===== Tự nhận diện thông số từ code game =====
 // Game (PlayableConfig.getX(key, def, meta) / declare()) gửi {type:'parameter-schema', params:[...]}.
@@ -272,6 +277,10 @@ function normalizeParam(r) {
       p.maxKB = r.maxKB || 1024;
       for (const f of REPLACE_FIELDS) if (r[f] !== undefined) p[f] = r[f];
     }
+    if (p.type === 'spine') {
+      p.maxKB = r.maxKB || 2048;
+      if (r.spineSrc && typeof r.spineSrc === 'object') p.spineSrc = r.spineSrc; // PlayableConfig.spineSource
+    }
   }
   return p;
 }
@@ -286,6 +295,8 @@ function mergeSchema(list, live) {
     if (ex) {
       for (const f of META_FIELDS) if (ex[f] === undefined && r[f] !== undefined) { ex[f] = r[f]; changed = true; }
       for (const f of REPLACE_FIELDS) if ((live || ex[f] === undefined) && r[f] !== undefined && String(ex[f]) !== String(r[f])) { ex[f] = r[f]; changed = true; }
+      // Spine gốc: game luôn là nguồn đúng (giống REPLACE_FIELDS, nhưng là object)
+      if (r.spineSrc && typeof r.spineSrc === 'object' && (live || !ex.spineSrc) && JSON.stringify(ex.spineSrc) !== JSON.stringify(r.spineSrc)) { ex.spineSrc = r.spineSrc; changed = true; }
       if (r.lunaSrc && typeof r.lunaSrc === 'object' && JSON.stringify(ex.lunaSrc) !== JSON.stringify(r.lunaSrc)) { ex.lunaSrc = r.lunaSrc; ex.htmlOnly = true; changed = lunaChanged = true; }
       continue;
     }
@@ -345,7 +356,10 @@ const replaceable = p => p && p.type === 'image' && !p.htmlOnly && UUID_RE.test(
   && !p.replaceRotated && !p.replaceConflict;
 // Âm thanh (type 'audio'): luôn thay thẳng file clip gốc, cả lúc preview → không gửi runtime, đổi là reload
 const replaceableAudio = p => p && p.type === 'audio' && (UUID_RE.test(p.replaceUuid || '') || !!p.luna);
-const needsReload = p => !!p && (p.htmlOnly || p.type === 'audio');
+// Spine: game báo spine gốc (spineSrc) → thay thẳng SkeletonData + ảnh page, luôn thay (cả preview), đổi là reload
+const replaceableSpine = p => !!p && p.type === 'spine' && !!p.spineSrc && Array.isArray(p.spineSrc.pageUuids)
+  && p.spineSrc.pageUuids.length > 0 && !p.replaceConflict;
+const needsReload = p => !!p && (p.htmlOnly || p.type === 'audio' || replaceableSpine(p));
 const mimeOf = url => { const m = /^data:([^;,]+)/i.exec(url || ''); return m ? m[1].toLowerCase().replace('audio/mp3', 'audio/mpeg') : ''; };
 const composeCache = new Map(); // uuid -> { sig, out }
 
@@ -501,7 +515,7 @@ function lunaFindSound(text, akey) {
   if (at < 0) return null;
   const head = 'decompressArrayBuffer( "';
   const start = text.lastIndexOf(head, at), end = text.lastIndexOf('.then( function( sound ) {', at);
-  if (start < 0 || end < start) return null;
+  if (start < 0 || end < start || text.lastIndexOf('window.sounds[', at - 1) > start) return null; // câu đã bị thay → không lấy nhầm clip khác
   return { start, end, b122: text.slice(start + head.length, text.indexOf('"', start + head.length)) };
 }
 const lunaSoundExpr = bytes => `Promise.resolve( (function(s){var b=atob(s),o=new Uint8Array(b.length);for(var i=0;i<b.length;i++)o[i]=b.charCodeAt(i);return o.buffer})("${bytesToB64(bytes)}") ) `;
@@ -577,13 +591,20 @@ async function lunaResolve(p) {
   return true;
 }
 
-// Game có khai báo ImageSource/AudioSource → chỉ hiện những ô đó, ẩn danh sách đầy đủ img:/snd:
-// (giữ ô đã có giá trị). config.lunaAssets.showAll = true để luôn hiện đủ.
-const lunaOnlyDeclared = () => !(CONFIG.lunaAssets || {}).showAll && Object.values(PARAM).some(p => p.lunaSrc);
+// Ảnh: game có khai báo ImageSource → chỉ hiện các ô đã khai báo, ẩn cả danh sách img:.
+// Âm thanh: danh sách snd: giữ nguyên, chỉ clip nào game đã khai báo (AudioSource, vd tên TypeSound) thì hiện bằng ô đó.
+// Ô img:/snd: đã có giá trị luôn giữ. config.lunaAssets.showAll = true → không ẩn gì.
+const lunaShowAll = () => !!(CONFIG.lunaAssets || {}).showAll;
+const lunaOnlyDeclared = () => !lunaShowAll() && Object.values(PARAM).some(p => p.lunaSrc && p.lunaSrc.kind === 'tex');
+const lunaCovered = () => new Set(lunaShowAll() ? [] : Object.values(PARAM).filter(p => p.lunaSrc && p.luna).map(p => p.luna.akey));
 function lunaPrune() {
-  if (!lunaOnlyDeclared()) return false;
+  const onlyTex = lunaOnlyDeclared(), covered = lunaCovered();
   let changed = false;
-  for (const k of Object.keys(PARAM)) if (/^(img|snd):/.test(k) && !values[k]) { dropParam(k); changed = true; }
+  for (const k of Object.keys(PARAM)) {
+    const p = PARAM[k];
+    if (values[k] || !/^(img|snd):/.test(k)) continue;
+    if ((onlyTex && k.startsWith('img:')) || (p.luna && covered.has(p.luna.akey))) { dropParam(k); changed = true; }
+  }
   const before = SCHEMA.length;
   for (let i = SCHEMA.length - 1; i >= 0; i--) if ([LUNA_IMG_GROUP, LUNA_SND_GROUP].includes(SCHEMA[i].group) && !SCHEMA[i].params.length) SCHEMA.splice(i, 1);
   if (SCHEMA.length !== before) activeGroup = Math.min(activeGroup, Math.max(0, SCHEMA.length - 1));
@@ -616,7 +637,7 @@ async function setupLuna(html) {
   // Ô game tự khai báo (từ cache schema lần trước, hoặc game đã báo)
   let nDecl = 0;
   for (const p of Object.values(PARAM)) if (p.lunaSrc && await lunaResolve(p)) nDecl++;
-  const only = lunaOnlyDeclared();
+  const only = lunaOnlyDeclared(), covered = lunaCovered();
   const ok = lunaFilter();
   let nImg = 0, nSnd = 0;
   const texs = cat.textures.filter(t => ok(t.path) && (!only || values['img:' + t.path])).sort((a, b) => a.path.localeCompare(b.path));
@@ -628,7 +649,7 @@ async function setupLuna(html) {
     await lunaBind(p, 'tex', t);
     nImg++;
   }
-  const snds = cat.sounds.filter(s => ok(s.path) && (!only || values['snd:' + s.path])).sort((a, b) => a.path.localeCompare(b.path));
+  const snds = cat.sounds.filter(s => ok(s.path) && (!covered.has(lunaAssetKey(s)) || values['snd:' + s.path])).sort((a, b) => a.path.localeCompare(b.path));
   if (snds.length) lunaGroup(LUNA_SND_GROUP, '🔊', 'Thay âm thanh gốc trong build Unity (nên dùng MP3)');
   for (const s of snds) {
     const key = 'snd:' + s.path;
@@ -637,8 +658,7 @@ async function setupLuna(html) {
     nSnd++;
   }
   lunaPrune();
-  if (only) log(`Build Unity (Luna): chỉ hiện ${nDecl} ảnh/âm thanh game khai báo (PlayableConfig.ImageSource/AudioSource) — đặt "lunaAssets":{"showAll":true} để hiện tất cả ${cat.textures.length + cat.sounds.length}`);
-  else log(`Build Unity (Luna): ${nImg} ảnh, ${nSnd} âm thanh thay được (nhóm "${LUNA_IMG_GROUP}" / "${LUNA_SND_GROUP}")`);
+  log(`Build Unity (Luna): ${only ? 'ảnh: chỉ hiện ô game khai báo (ImageSource)' : nImg + ' ảnh'}, ${nSnd} âm thanh từ build + ${nDecl} ô game khai báo` + (only || nDecl ? ' — "lunaAssets":{"showAll":true} để hiện tất cả' : ''));
   renderGroups(); renderFields();
 }
 
@@ -665,11 +685,13 @@ async function lunaComposeTex(p, mime, origBytes, url) {
 
 // Thay ảnh (inline) + âm thanh gốc trong 1 text (html, hoặc assets/scripts.js trong zip). Trả { text, done, skipped }.
 async function patchLuna(text, vals, where = '', verbose = false) {
-  const done = new Set(), skipped = new Set();
+  const done = new Set(), skipped = new Set(), seenAsset = {};
   if (!hasLunaAssets(text)) return { text, done, skipped };
   for (const [k, v] of Object.entries(vals)) {
     const p = PARAM[k];
     if (!p || !p.luna || !v || typeof v !== 'string') continue;
+    if (seenAsset[p.luna.akey]) { if (verbose) log(`⚠ ${where} ${k} và ${seenAsset[p.luna.akey]} cùng là ${p.luna.path} → chỉ dùng ${seenAsset[p.luna.akey]}`); skipped.add(k); continue; }
+    seenAsset[p.luna.akey] = k;
     if (p.luna.kind === 'tex') {
       const f = lunaFindImg(text, p.luna.akey);
       if (!f || !f.inline) continue;
@@ -716,6 +738,175 @@ async function patchLunaZipFiles(zin, vals, where = '', verbose = false) {
 }
 // =================== hết phần Unity (Luna) ===================
 
+// ===================== Spine (Cocos): THAY THẾ SkeletonData gốc =====================
+// Game báo spineSrc = { name, hash, version, pages, pageUuids, anims, skins } (PlayableConfig.spineSource / PlayableSpine).
+// Trong build, SkeletonData nằm trong 1 file import json (thường là pack) dạng mảng
+//   [classIdx, "<name>", "<atlasText>", ["page.png", …], {skeleton json} | "<skeleton json>", [deps]]
+// file đó ở window.__res (chuỗi JSON đã escape) hoặc trong window.__zip (zip base64 của super-html).
+// Ảnh page = native/xx/<pageUuid>.png (ở __res hoặc __zip). Thay: json + atlas + tên page + ghi đè ảnh page cùng uuid
+// → không thêm asset, sp.Skeleton đang trỏ tới SkeletonData gốc tự chạy spine mới.
+const atlasPages = atlas => String(atlas || '').split(/\r?\n/).map(s => s.replace(/\s+$/, ''))
+  .filter(s => s && !/^\s/.test(s) && /\.(png|jpe?g|webp)$/i.test(s));
+function parseSpineVal(v) {
+  try {
+    const d = JSON.parse(v);
+    const json = typeof d.json === 'string' ? JSON.parse(d.json) : d.json;
+    return json && json.skeleton && typeof d.atlas === 'string' ? { ...d, json, textures: d.textures || {} } : null;
+  } catch (e) { return null; }
+}
+const majorMinor = v => String(v || '').split('.').slice(0, 2).join('.');
+// Lỗi khiến không thay được (chuỗi) hoặc ''.
+function spineError(src, d) {
+  const pages = atlasPages(d.atlas);
+  if (!pages.length) return 'atlas không có ảnh page nào';
+  if (pages.length > src.pages.length) return `spine mới có ${pages.length} ảnh page, spine gốc chỉ có ${src.pages.length} → gộp ảnh page (Spine: Texture Packer) cho bằng hoặc ít hơn`;
+  const miss = pages.filter(pg => !d.textures[pg]);
+  if (miss.length) return `thiếu ảnh page ${miss.join(', ')}`;
+  const vNew = d.json.skeleton.spine || '';
+  if (src.version && vNew && majorMinor(src.version) !== majorMinor(vNew)) return `spine mới export bằng Spine ${vNew}, build dùng ${src.version} → export lại bằng Spine ${majorMinor(src.version)}.x`;
+  return '';
+}
+// Cảnh báo (vẫn thay): thiếu animation / skin mà spine gốc có (code game có thể gọi tới)
+function spineWarning(src, d) {
+  const anims = Object.keys(d.json.animations || {});
+  const skins = Array.isArray(d.json.skins) ? d.json.skins.map(s => s && s.name) : Object.keys(d.json.skins || {});
+  const ma = (src.anims || []).filter(a => !anims.includes(a)), ms = (src.skins || []).filter(s => !skins.includes(s));
+  return [ma.length && `thiếu animation ${ma.join(', ')}`, ms.length && `thiếu skin ${ms.join(', ')}`].filter(Boolean).join('; ');
+}
+// Tìm & thay SkeletonData trong 1 import json đã parse. Trả số spine đã thay.
+function spineSwapInJson(root, items) {
+  let n = 0;
+  const asSkel = x => {
+    if (x && typeof x === 'object' && !Array.isArray(x)) return x.skeleton && x.bones ? x : null;
+    if (typeof x === 'string' && x.charCodeAt(0) === 123 && x.includes('"bones"')) { try { const o = JSON.parse(x); return o.skeleton && o.bones ? o : null; } catch (e) { } }
+    return null;
+  };
+  const walk = a => {
+    if (!Array.isArray(a)) return;
+    const j = a.findIndex(x => asSkel(x));
+    if (j < 0) { a.forEach(walk); return; }
+    const skel = asSkel(a[j]);
+    for (const it of items) {
+      const s = it.p.spineSrc;
+      const ni = a.findIndex(x => Array.isArray(x) && x.length === s.pages.length && x.every((y, i) => y === s.pages[i]));
+      const sameHash = s.hash ? skel.skeleton.hash === s.hash : true;
+      const sameName = !s.name || a.includes(s.name);
+      if (ni < 0 || !sameHash || !sameName || (!s.hash && !s.name)) continue;
+      const ai = a.findIndex(x => typeof x === 'string' && x !== s.name && atlasPages(x).length && /\n\s*size:\s*\d/.test('\n' + x));
+      if (ai < 0) continue;
+      // Tên page: page mới theo thứ tự; page gốc thừa đổi tên để không trùng (vẫn giữ texture, không dùng tới)
+      a[ni] = s.pages.map((old, i) => it.pages[i] || `__unused_${i}_${old}`);
+      a[ai] = it.d.atlas;
+      a[j] = typeof a[j] === 'string' ? JSON.stringify(it.d.json) : it.d.json;
+      it.dataDone = true; n++;
+      break;
+    }
+  };
+  walk(root);
+  return n;
+}
+// Vị trí giá trị chuỗi bắt đầu tại i (ngay sau dấu " mở) → index dấu " đóng
+function strEnd(text, i) {
+  for (;;) {
+    const q = text.indexOf('"', i);
+    if (q < 0) return -1;
+    let b = 0;
+    for (let k = q - 1; text.charCodeAt(k) === 92; k--) b++;
+    if (b % 2 === 0) return q;
+    i = q + 1;
+  }
+}
+const nativePageRe = uuid => new RegExp(`/native/[0-9a-f]{2}/${uuid}(?:\\.[0-9a-f]{5})?\\.(png|jpe?g|webp)$`, 'i');
+const spineZipCache = new Map(); // sig -> b64 đã thay (preview reload nhiều lần)
+
+async function patchSpine(text, vals, where = '', verbose = false) {
+  const done = new Set(), skipped = new Set(), items = [];
+  for (const [k, v] of Object.entries(vals)) {
+    const p = PARAM[k];
+    if (!v || typeof v !== 'string' || !replaceableSpine(p)) continue;
+    const d = parseSpineVal(v);
+    const err = d ? spineError(p.spineSrc, d) : 'giá trị spine hỏng, chọn lại file';
+    if (err) { if (verbose) log(`⚠ ${where} ${k}: ${err} → giữ spine gốc`); skipped.add(k); continue; }
+    items.push({ key: k, p, d, v, pages: atlasPages(d.atlas), dataDone: false, imgDone: 0 });
+  }
+  if (!items.length || (!text.includes('window.__res') && !text.includes('window.__zip'))) return { text, done, skipped };
+
+  // 1) __res: các file import json chứa spine + ảnh page
+  const keyRe = /"(assets\/[^"]*\/import\/[^"]*\.json)":"/g;
+  let m, out = '', last = 0;
+  while ((m = keyRe.exec(text))) {
+    const vs = m.index + m[0].length, ve = strEnd(text, vs);
+    if (ve < 0) break;
+    keyRe.lastIndex = ve + 1;
+    const raw = text.slice(vs, ve);
+    if (!raw.includes('bones') || !raw.includes('skeleton')) continue;
+    let obj;
+    try { obj = JSON.parse(JSON.parse('"' + raw + '"')); } catch (e) { continue; }
+    if (!spineSwapInJson(obj, items.filter(it => !it.dataDone))) continue;
+    out += text.slice(last, vs) + JSON.stringify(JSON.stringify(obj)).slice(1, -1);
+    last = ve;
+  }
+  if (last) text = out + text.slice(last);
+  for (const it of items) {
+    it.pages.forEach((pg, i) => {
+      const mm = nativeRe(it.p.spineSrc.pageUuids[i]).exec(text);
+      if (!mm) return;
+      text = text.slice(0, mm.index) + mm[1] + it.d.textures[pg] + '"' + text.slice(mm.index + mm[0].length);
+      it.imgDone++;
+    });
+  }
+
+  // 2) __zip (super-html nén import json lớn + 1 số native vào zip base64)
+  const zm = /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
+  if (zm && items.some(it => !it.dataDone || it.imgDone < it.pages.length)) {
+    const b64 = zm[2];
+    const sig = b64.length + '|' + b64.slice(0, 64) + b64.slice(-64) + '|' + items.map(it => it.key + it.v.length + it.v.slice(-64)).join('|');
+    let res = spineZipCache.get(sig);
+    if (!res) {
+      const JSZip = await loadJSZip();
+      const zin = await JSZip.loadAsync(b64, { base64: true });
+      let changed = false;
+      const before = items.map(it => [it.dataDone, it.imgDone]);
+      for (const n of Object.keys(zin.files)) {
+        const f = zin.files[n];
+        if (f.dir) continue;
+        if (/\/import\/.*\.json$/i.test(n) && items.some(it => !it.dataDone)) {
+          const t = await f.async('string');
+          if (!t.includes('"bones"') || !t.includes('"skeleton"')) continue;
+          let obj; try { obj = JSON.parse(t); } catch (e) { continue; }
+          if (spineSwapInJson(obj, items.filter(it => !it.dataDone))) { zin.file(n, JSON.stringify(obj)); changed = true; }
+          continue;
+        }
+        for (const it of items) it.pages.forEach((pg, i) => {
+          if (!nativePageRe(it.p.spineSrc.pageUuids[i]).test(n)) return;
+          const bytes = dataUrlBytes(it.d.textures[pg]);
+          if (!bytes) return;
+          zin.file(n, bytes.bytes); it.imgDone++; changed = true;
+        });
+      }
+      const b64out = changed ? await zin.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 9 } }) : b64;
+      res = { b64: b64out, state: items.map((it, i) => [it.dataDone !== before[i][0], it.imgDone - before[i][1]]) };
+      spineZipCache.clear(); spineZipCache.set(sig, res);
+    } else {
+      // Lấy lại trạng thái đã thay từ cache
+      res.state.forEach(([dd, ni], i) => { if (dd) items[i].dataDone = true; items[i].imgDone += ni; });
+    }
+    if (res.b64 !== b64) text = text.slice(0, zm.index) + zm[1] + res.b64 + zm[3] + text.slice(zm.index + zm[0].length);
+  }
+
+  for (const it of items) {
+    if (!it.dataDone) continue;
+    done.add(it.key);
+    if (!verbose) continue;
+    const s = it.p.spineSrc, warn = spineWarning(s, it.d);
+    log(`♻ ${where} thay spine gốc ${it.key} (${s.name}) → ${it.d.name || 'spine'}: ${it.imgDone}/${it.pages.length} ảnh page`);
+    if (it.imgDone < it.pages.length) log(`⚠ ${where} ${it.key}: không tìm thấy đủ ảnh page gốc trong file này (${it.imgDone}/${it.pages.length})`);
+    if (warn) log(`⚠ ${where} ${it.key}: ${warn} — code game gọi tên này sẽ lỗi`);
+  }
+  return { text, done, skipped };
+}
+// =================== hết phần Spine ===================
+
 // Thay asset gốc theo replaceUuid trong text: ảnh (khi images=true) + âm thanh (luôn).
 // Trả { text, done:Set(key đã thay) }.
 async function patchAssets(text, vals, where = '', verbose = false, images = true) {
@@ -755,6 +946,9 @@ async function patchAssets(text, vals, where = '', verbose = false, images = tru
     items.forEach(i => done.add(i.key));
     if (verbose) log(`♻ ${where} thay ${audio ? 'clip' : 'ảnh'} gốc ${keys}: ${(orig.length * 0.75 / 1024).toFixed(0)} KB → ${(out.length * 0.75 / 1024).toFixed(0)} KB`);
   }
+  // Spine (Cocos): SkeletonData + ảnh page gốc luôn thay (cả lúc preview)
+  const sr = await patchSpine(text, vals, where, verbose);
+  text = sr.text; sr.done.forEach(k => done.add(k)); sr.skipped.forEach(k => skipped.add(k));
   // Build Unity (Luna): ảnh/âm thanh gốc luôn thay (cả lúc preview, kể cả Live update bật)
   const lr = await patchLuna(text, vals, where, verbose);
   text = lr.text; lr.done.forEach(k => done.add(k)); lr.skipped.forEach(k => skipped.add(k));
@@ -773,6 +967,9 @@ async function buildHtml(html, vals, preview, replace, where = '', verbose = fal
     if (!v || !p || p.htmlOnly || done.has(k) || r.skipped.has(k)) continue;
     if (p.type === 'image') log(`+ ${where} ${k}: thêm ảnh mới (ảnh gốc vẫn còn) — ${imageReplaceNote(p)}`);
     if (p.type === 'audio') log(`⚠ ${where} ${k}: KHÔNG thay được clip — ${imageReplaceNote(p)}`);
+    if (p.type === 'spine') log(replaceableSpine(p)
+      ? `⚠ ${where} ${k}: KHÔNG tìm thấy spine gốc "${p.spineSrc.name}" trong file build (build cũ?)`
+      : `+ ${where} ${k}: thêm spine mới (spine gốc vẫn còn, game phải tự đọc) — ${imageReplaceNote(p)}`);
   }
   const rt = Object.fromEntries(Object.entries(runtimeVals(vals)).filter(([k]) => !done.has(k)));
   const tag = bootstrapScript(rt, preview);
@@ -780,6 +977,11 @@ async function buildHtml(html, vals, preview, replace, where = '', verbose = fal
 }
 
 function imageReplaceNote(p) {
+  if (p.type === 'spine') {
+    if (p.replaceConflict) return 'nhiều node dùng chung key nhưng khác spine gốc';
+    return p.spineSrc ? 'không tìm thấy spine gốc trong file build (build cũ?)'
+      : 'game không báo spine gốc (gắn PlayableSpine, hoặc PlayableConfig.spineSource)';
+  }
   const what = p.type === 'audio' ? 'clip' : 'ảnh';
   if (!p.replaceUuid) return `game không báo ${what} gốc (dùng PlayableConfig.${p.type === 'audio' ? 'audioSource' : 'imageSource'})`;
   if (p.replaceRotated) return 'frame bị xoay trong atlas';
@@ -825,8 +1027,10 @@ function renderFields() {
   g.params.forEach(p => {
     if (p.type === 'image') { list.appendChild(renderImageField(p)); return; }
     if (p.type === 'audio') { list.appendChild(renderAudioField(p)); return; }
+    if (p.type === 'spine') { list.appendChild(renderSpineField(p)); return; }
     if (p.type === 'bool') { list.appendChild(renderBoolField(p)); return; }
-    if (p.type === 'string' || p.type === 'color') { list.appendChild(renderTextField(p)); return; }
+    // Chỉ int/float mới là thanh kéo; type lạ (chưa hỗ trợ) → ô text để không bị ép thành số
+    if (p.type !== 'int' && p.type !== 'float') { list.appendChild(renderTextField(p)); return; }
     const step = p.step || (p.type === 'int' ? 1 : 0.1);
     const el = document.createElement('div'); el.className = 'field';
     el.innerHTML = `${fieldTop(p)}
@@ -938,6 +1142,80 @@ function renderAudioField(p) {
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); readFile(e.dataTransfer.files[0]); });
+  el.querySelector('.clear').onclick = () => { file.value = ''; setValue(p.key, '', true); sync(); };
+  sync();
+  return el;
+}
+
+// Spine: kéo cùng lúc .json + .atlas (.atlas.txt) + ảnh page. Giá trị = JSON {json, atlas, textures:{tênFile: dataURL}}
+function renderSpineField(p) {
+  const el = document.createElement('div'); el.className = 'field';
+  el.innerHTML = `${fieldTop(p)}
+    <label class="drop"><input type="file" multiple accept=".json,.atlas,.txt,.png,.jpg,.jpeg,.webp" hidden>
+      <span class="ph">⬆<br>Drop spine files here or <u>browse</u><br><small>Chọn cùng lúc .json + .atlas + ảnh (.png) · Max ${p.maxKB >= 1024 ? (p.maxKB / 1024).toFixed(0) + ' MB' : p.maxKB + ' KB'} · chỉ Spine JSON</small></span>
+      <span class="sum" style="display:none"></span></label>
+    <div class="row img-actions"><small class="info"></small><span style="flex:1"></span><button type="button" class="icon clear" title="Về spine gốc">✕</button></div>`;
+  const drop = el.querySelector('.drop'), file = el.querySelector('input');
+  const ph = el.querySelector('.ph'), sum = el.querySelector('.sum');
+  const info = el.querySelector('.info'), changed = el.querySelector('.changed');
+  const sync = () => {
+    const v = values[p.key];
+    let d = null;
+    try { d = v ? JSON.parse(v) : null; } catch (e) { }
+    ph.style.display = d ? 'none' : ''; sum.style.display = d ? '' : 'none';
+    if (d) {
+      let anims = [];
+      try { anims = Object.keys((typeof d.json === 'string' ? JSON.parse(d.json) : d.json).animations || {}); } catch (e) { }
+      sum.innerHTML = `<b>${esc(d.name || 'spine')}</b><br><small>Ảnh: ${esc(Object.keys(d.textures || {}).join(', '))}</small><br><small>Animations: ${esc(anims.join(', ') || '(không có)')}</small>`;
+    }
+    const s = p.spineSrc;
+    const mode = replaceableSpine(p) ? `♻ thay spine gốc ${s.name} (${s.pages.length} page)` : '+ thêm vào (spine gốc vẫn còn)';
+    info.textContent = (v ? `${(v.length / 1024).toFixed(0)} KB · ` : '') + mode + (p.hint ? ' · ' + p.hint : '');
+    info.title = (replaceableSpine(p)
+      ? `Thay SkeletonData + ảnh page gốc trong build.\nSpine gốc: Spine ${s.version || '?'} · page: ${s.pages.join(', ')}\nAnimations: ${(s.anims || []).join(', ')}\nSkins: ${(s.skins || []).join(', ')}`
+      : 'Không thay được: ' + imageReplaceNote(p)) + (p.hint ? '\n' + p.hint : '');
+    changed.textContent = v ? '● đã chỉnh' : '';
+  };
+  const read = (f, asUrl) => new Promise((ok, fail) => {
+    const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail;
+    asUrl ? r.readAsDataURL(f) : r.readAsText(f);
+  });
+  const readFiles = async list => {
+    const files = [...(list || [])];
+    if (!files.length) return;
+    const total = files.reduce((s, f) => s + f.size, 0);
+    if (total * 1.37 > p.maxKB * 1024) return log(`Spine quá lớn (~${(total * 1.37 / 1024).toFixed(0)} KB sau base64 > ${p.maxKB} KB)`);
+    const jsonF = files.find(f => /\.json$/i.test(f.name));
+    const atlasF = files.find(f => /\.atlas(\.txt)?$/i.test(f.name)) || files.find(f => /\.txt$/i.test(f.name));
+    if (files.some(f => /\.skel(\.bytes)?$/i.test(f.name))) return log('Chưa hỗ trợ spine binary (.skel) — export Spine dạng JSON');
+    if (!jsonF || !atlasF) return log('Spine cần đủ file .json và .atlas (hoặc .atlas.txt)');
+    try {
+      const jsonText = await read(jsonF), atlas = await read(atlasF);
+      const json = JSON.parse(jsonText);
+      if (!json.skeleton || !json.bones) return log(`${jsonF.name} không phải file Spine JSON`);
+      // Page name trong atlas: dòng không thụt đầu, đuôi ảnh
+      const pages = atlas.split(/\r?\n/).map(s => s.replace(/\s+$/, '')).filter(s => s && !/^\s/.test(s) && /\.(png|jpe?g|webp)$/i.test(s));
+      const textures = {};
+      for (const pg of pages) {
+        const f = files.find(x => x.name === pg) || files.find(x => x.name.toLowerCase() === pg.toLowerCase());
+        if (!f) return log(`Thiếu ảnh "${pg}" mà atlas cần`);
+        textures[pg] = await read(f, true);
+      }
+      if (!pages.length) return log('Atlas không có page ảnh nào');
+      const name = jsonF.name.replace(/\.json$/i, '');
+      if (replaceableSpine(p)) {
+        const d = { json, atlas, textures }, err = spineError(p.spineSrc, d), warn = spineWarning(p.spineSrc, d);
+        if (err) return log(`⚠ ${p.key}: ${err}`);
+        if (warn) log(`⚠ ${p.key}: ${warn} — code game gọi tên này sẽ lỗi`);
+      }
+      setValue(p.key, JSON.stringify({ name, json, atlas, textures }), true); sync();
+      log(`Spine ${name}: ${pages.length} ảnh, anims: ${Object.keys(json.animations || {}).join(', ')}`);
+    } catch (e) { log('Đọc spine lỗi: ' + e.message); }
+  };
+  file.addEventListener('change', () => readFiles(file.files));
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); readFiles(e.dataTransfer.files); });
   el.querySelector('.clear').onclick = () => { file.value = ''; setValue(p.key, '', true); sync(); };
   sync();
   return el;
@@ -1062,7 +1340,7 @@ async function exportAll() {
           const doneJs = await patchLunaZipFiles(zin, baked, outPath, verbose); // Luna: file ảnh trong zip
           for (const n of Object.keys(zin.files).filter(n => /\.js$/i.test(n))) {
             let t = await zin.file(n).async('string');
-            if (!t.includes('splashScreen') && !t.includes('/native/') && !hasLunaAssets(t)) continue;
+            if (!t.includes('splashScreen') && !t.includes('/native/') && !t.includes('window.__zip') && !hasLunaAssets(t)) continue;
             const where = `${outPath}:${n}`;
             t = patchHtml(t, baked, where);
             const r = await patchAssets(t, baked, where, verbose); r.done.forEach(k => doneJs.add(k));

@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hướng dẫn Edit Preview</title>
+<style>
+  :root {
+    --bg:#f6f5fb; --panel:#fff; --line:#e7e5f0; --text:#1d1b2b; --muted:#6c6980;
+    --accent:#7c4dff; --accent-soft:#efe9ff; --green:#e8f7ee; --green-line:#bfe8cf; --green-text:#1f7a45;
+    --warn:#fff4e0; --warn-text:#a35a00; --red:#fdecec; --red-text:#b3261e; --code:#f3f1fa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#14131b; --panel:#1d1c27; --line:#2f2d3d; --text:#ecebf3; --muted:#a19eb5;
+      --accent:#a78bff; --accent-soft:#2c2545; --green:#183026; --green-line:#26523b; --green-text:#7fd9a5;
+      --warn:#3a2c14; --warn-text:#f2b866; --red:#3b1c1c; --red-text:#ff9a92; --code:#25232f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:#14131b; --panel:#1d1c27; --line:#2f2d3d; --text:#ecebf3; --muted:#a19eb5;
+    --accent:#a78bff; --accent-soft:#2c2545; --green:#183026; --green-line:#26523b; --green-text:#7fd9a5;
+    --warn:#3a2c14; --warn-text:#f2b866; --red:#3b1c1c; --red-text:#ff9a92; --code:#25232f;
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; font:15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  a { color:var(--accent); }
+  code, kbd, pre { font-family:ui-monospace, "Cascadia Code", Consolas, monospace; font-size:13px; }
+  code { background:var(--code); padding:1px 5px; border-radius:5px; overflow-wrap:anywhere; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow:auto; line-height:1.5; margin:10px 0; }
+  pre code { background:none; padding:0; }
+  kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:0 5px; background:var(--panel); }
+
+  .wrap { max-width:980px; margin:0 auto; padding:0 16px 60px; }
+  header.top { padding:28px 0 8px; display:flex; gap:16px; align-items:flex-start; }
+  header.top .logo { width:44px; height:44px; flex:none; border-radius:12px; background:var(--accent); color:#fff; display:grid; place-items:center; font-size:22px; }
+  header.top h1 { margin:0; font-size:24px; line-height:1.25; }
+  header.top p { margin:4px 0 0; color:var(--muted); }
+
+  /* Tabs */
+  .tabs { position:sticky; top:0; z-index:5; background:var(--bg); display:flex; gap:8px; padding:14px 0 12px; border-bottom:1px solid var(--line); margin-bottom:22px; flex-wrap:wrap; }
+  .tab { font:inherit; font-weight:600; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--text); padding:9px 16px; border-radius:10px; display:flex; gap:8px; align-items:center; }
+  .tab small { font-weight:400; color:var(--muted); }
+  .tab[aria-selected="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .tab[aria-selected="true"] small { color:rgba(255,255,255,.8); }
+  .tabs .sp { flex:1; }
+  .theme { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--muted); padding:9px 12px; border-radius:10px; }
+  .panel[hidden] { display:none; }
+
+  /* Mục lục */
+  .toc { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 24px; }
+  .toc a { text-decoration:none; font-size:13px; padding:4px 10px; border-radius:20px; border:1px solid var(--line); background:var(--panel); color:var(--text); }
+  .toc a:hover { border-color:var(--accent); color:var(--accent); }
+
+  section { margin:0 0 34px; scroll-margin-top:80px; }
+  h2 { font-size:20px; margin:0 0 12px; display:flex; gap:10px; align-items:center; }
+  h2 .n { width:28px; height:28px; flex:none; border-radius:8px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center; font-size:14px; }
+  h3 { font-size:16px; margin:20px 0 8px; }
+  p { margin:8px 0; }
+  ul, ol { padding-left:22px; margin:8px 0; }
+  li { margin:4px 0; }
+  .muted { color:var(--muted); }
+
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+  .grid2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
+  @media (max-width:760px) { .grid2, .grid3 { grid-template-columns:1fr; } }
+
+  .note { border-radius:10px; padding:10px 14px; margin:12px 0; border:1px solid; }
+  .note.tip { background:var(--green); border-color:var(--green-line); color:var(--green-text); }
+  .note.warn { background:var(--warn); border-color:transparent; color:var(--warn-text); }
+  .note b:first-child { margin-right:4px; }
+
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:14px; }
+  th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:var(--accent-soft); color:var(--text); font-weight:600; }
+  tr:last-child td { border-bottom:0; }
+  .tbl { overflow-x:auto; margin:10px 0; }
+
+  /* Steps */
+  .steps { counter-reset:s; list-style:none; padding:0; }
+  .steps > li { counter-increment:s; position:relative; padding:0 0 14px 42px; margin:0; }
+  .steps > li::before { content:counter(s); position:absolute; left:0; top:0; width:28px; height:28px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:700; font-size:14px; }
+  .steps > li > b { display:block; }
+
+  /* Sơ đồ màn hình */
+  .mock { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; font-size:12px; }
+  .mock .bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 8px; border:1px dashed var(--line); border-radius:10px; }
+  .mock .bar .t { flex:1; font-weight:700; font-size:13px; min-width:90px; }
+  .mock .btn { border:1px solid var(--line); border-radius:6px; padding:2px 7px; background:var(--bg); white-space:nowrap; }
+  .mock .btn.p { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .mock .body { display:grid; grid-template-columns:110px 1fr 1.1fr; gap:8px; margin-top:8px; min-height:190px; }
+  .mock .col { border:1px dashed var(--line); border-radius:10px; padding:8px; position:relative; }
+  .mock .grp { padding:3px 6px; border-radius:6px; margin-bottom:3px; }
+  .mock .grp.on { background:var(--green); color:var(--green-text); }
+  .mock .fld { border:1px solid var(--line); border-radius:6px; padding:5px 6px; margin-bottom:5px; }
+  .mock .fld i { display:block; height:4px; border-radius:4px; background:var(--accent-soft); margin-top:4px; }
+  .mock .phone { margin:0 auto; width:70px; height:130px; border-radius:12px; background:#111; padding:4px; }
+  .mock .phone div { width:100%; height:100%; border-radius:9px; background:linear-gradient(160deg,#6a4cff,#ff7ab6); }
+  .mock .log { margin-top:8px; border:1px dashed var(--line); border-radius:10px; padding:5px 8px; font-family:ui-monospace,monospace; color:var(--muted); }
+  .pin { display:inline-grid; place-items:center; width:18px; height:18px; border-radius:50%; background:#ff5c8a; color:#fff; font-weight:700; font-size:11px; vertical-align:middle; flex:none; }
+  .mock .col > .pin, .mock .log > .pin { position:absolute; top:-9px; right:-6px; }
+  .mock .log { position:relative; }
+  @media (max-width:600px) { .mock .body { grid-template-columns:1fr; } }
+  .legend { list-style:none; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px; margin-top:12px; }
+  .legend li { display:flex; gap:8px; align-items:flex-start; margin:0; }
+  @media (max-width:600px) { .legend { grid-template-columns:1fr; } }
+
+  /* Vai trò */
+  .roles { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .chip { font:inherit; font-size:13px; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--text); padding:5px 12px; border-radius:20px; }
+  .chip[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .role-card[hidden] { display:none; }
+  .role-card h3 { margin-top:0; display:flex; gap:8px; align-items:center; }
+  .tag { font-size:11px; padding:1px 7px; border-radius:6px; background:var(--accent-soft); color:var(--accent); font-weight:600; }
+
+  .badge { font-size:11px; padding:1px 6px; border-radius:6px; white-space:nowrap; }
+  .badge.auto { background:var(--accent-soft); color:var(--accent); }
+  .badge.warn { background:var(--warn); color:var(--warn-text); }
+  .badge.chg { color:var(--accent); }
+
+  details { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:8px 0; }
+  details summary { cursor:pointer; font-weight:600; }
+  details[open] summary { margin-bottom:6px; }
+
+  .flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px; }
+  .flow span.box { border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:4px 9px; }
+  .flow span.ar { color:var(--muted); }
+  footer { color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">✎</div>
+    <div>
+      <h1>Hướng dẫn sử dụng Edit Preview</h1>
+      <p>Tool chỉnh thông số playable (ảnh, âm thanh, chỉ số gameplay), xem trước ngay và xuất file cho mọi network. File tool: <code>index.html</code> trong cùng thư mục.</p>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-user" aria-controls="p-user" aria-selected="true">🎨 Non-Dev <small>UA · Art · GD · QA</small></button>
+    <button class="tab" role="tab" id="tab-dev" aria-controls="p-dev" aria-selected="false">💻 Developer <small>Cocos · Unity</small></button>
+    <span class="sp"></span>
+    <button class="theme" id="themeBtn" title="Đổi giao diện sáng / tối">◐</button>
+  </nav>
+
+  <!-- ===================================================== NON-DEV ===================================================== -->
+  <div class="panel" id="p-user" role="tabpanel" aria-labelledby="tab-user">
+    <div class="toc">
+      <a href="#u-start">Bắt đầu nhanh</a><a href="#u-screen">Màn hình</a><a href="#u-load">Mở build</a>
+      <a href="#u-edit">Chỉnh thông số</a><a href="#u-preview">Xem trước</a><a href="#u-export">Xuất file</a>
+      <a href="#u-roles">Mẹo theo vai trò</a><a href="#u-log">Đọc log</a><a href="#u-faq">Lỗi thường gặp</a>
+    </div>
+
+    <section id="u-start">
+      <h2><span class="n">⚡</span>Bắt đầu nhanh (3 bước)</h2>
+      <div class="card">
+        <ol class="steps">
+          <li><b>Mở tool</b>Double-click <code>index.html</code> (nên dùng Chrome hoặc Edge). Không cần cài gì, không cần mạng.</li>
+          <li><b>Kéo build vào trang</b>Kéo thả file <code>.html</code>, file <code>.zip</code>, hoặc cả thư mục <code>super-html</code> do dev gửi vào bất kỳ chỗ nào trên trang. Game sẽ chạy trong khung điện thoại bên phải.</li>
+          <li><b>Chỉnh rồi xuất file</b>Chọn nhóm ở cột trái → chỉnh ở cột giữa → bấm <b>Export HTML</b> (1 file) hoặc <b>Export All</b> (zip đủ mọi network).</li>
+        </ol>
+        <div class="note tip"><b>Yên tâm:</b> tool không sửa file gốc của bạn. Mọi thay đổi chỉ nằm trong file được tải về khi Export.</div>
+      </div>
+    </section>
+
+    <section id="u-screen">
+      <h2><span class="n">1</span>Các phần trên màn hình</h2>
+      <div class="mock" aria-label="Sơ đồ giao diện tool">
+        <div class="bar">
+          <span class="t">Customize: Playable</span>
+          <span class="pin">A</span><span class="btn">📂 Mở file</span><span class="btn">📁 Mở thư mục</span><span class="btn">applovin ▾</span>
+          <span class="pin">B</span><span class="btn">↶</span><span class="btn">↷</span><span class="btn">⟲ Reset</span>
+          <span class="pin">C</span><span class="btn p">Export HTML</span><span class="btn p">Export All</span>
+        </div>
+        <div class="body">
+          <div class="col"><span class="pin">D</span><b>Parameters</b>
+            <div class="grp on">🖼 UI</div><div class="grp">🎮 Gameplay</div><div class="grp">🔊 Audio</div><div class="grp">🚀 Player</div>
+          </div>
+          <div class="col"><span class="pin">E</span><b>⚙ Gameplay</b>
+            <div class="fld">Shoot Dmg <span class="badge auto">auto</span><i></i></div>
+            <div class="fld">Wave 1 HP <span class="badge chg">● đã chỉnh</span><i></i></div>
+            <div class="fld">CTA Icon<i style="height:22px"></i></div>
+          </div>
+          <div class="col"><span class="pin">F</span><b>▭ Live Preview</b> <span class="muted">☑ Live · ⟳ · ↻</span>
+            <div style="padding-top:8px"><div class="phone"><div></div></div></div>
+          </div>
+        </div>
+        <div class="log"><span class="pin">G</span>→ shootDmg = 3 · ♻ thay ảnh gốc CTAIcon · CTA clicked → https://…</div>
+        <ul class="legend">
+          <li><span class="pin">A</span><span><b>Mở build</b> — mở file / thư mục; ô chọn network hiện ra khi mở cả thư mục super-html.</span></li>
+          <li><span class="pin">B</span><span><b>Hoàn tác / Làm lại / Reset</b> — Reset đưa mọi thông số về giá trị gốc (vẫn Undo lại được).</span></li>
+          <li><span class="pin">C</span><span><b>Xuất file</b> — tải file đã chỉnh về máy.</span></li>
+          <li><span class="pin">D</span><span><b>Nhóm thông số</b> — số bên phải là số ô trong nhóm.</span></li>
+          <li><span class="pin">E</span><span><b>Ô chỉnh</b> — thanh kéo, checkbox, màu, ô ảnh / âm thanh / spine.</span></li>
+          <li><span class="pin">F</span><span><b>Xem trước</b> — Live update, ⟳ xoay ngang/dọc, ↻ chạy lại game từ đầu.</span></li>
+          <li><span class="pin">G</span><span><b>Log</b> — tool báo đang làm gì, lỗi gì. Xem <a href="#u-log">cách đọc log</a>.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="u-load">
+      <h2><span class="n">2</span>Mở build</h2>
+      <p>Kéo thả vào trang, hoặc dùng nút <b>📂 Mở file</b> / <b>📁 Mở thư mục</b>:</p>
+      <div class="tbl"><table>
+        <tr><th>Bạn có</th><th>Kết quả</th></tr>
+        <tr><td>1 file <code>.html</code> (vd <code>…_applovin.html</code>)</td><td>Xem trước + <b>Export HTML</b>.</td></tr>
+        <tr><td>Cả thư mục <code>super-html</code> hoặc file <code>.zip</code> của thư mục đó</td><td>Ô chọn network hiện ra (mặc định applovin). <b>Export All</b> ra 1 zip đủ mọi network.</td></tr>
+        <tr><td>File <code>.zip</code> của 1 network (Google, TikTok, Liftoff…)</td><td>Xem trước bản bên trong, Export All ra lại zip đó.</td></tr>
+        <tr><td><code>preview.config.json</code> (dev gửi)</td><td>Đổi tên game, thứ tự nhóm, thêm ô chỉnh. Tool nhớ config này cho lần mở sau.</td></tr>
+      </table></div>
+      <div class="note warn"><b>Lưu ý:</b> chỉ xem được build dạng <b>1 file</b> (super-html). Build <code>web-mobile</code> nhiều file thì nhờ dev mở bằng bản có server.</div>
+    </section>
+
+    <section id="u-edit">
+      <h2><span class="n">3</span>Chỉnh thông số</h2>
+      <p>Bấm 1 nhóm ở cột trái để xem các ô của nhóm đó. Các ô do <b>chính game tự báo lên</b>, nên mỗi game sẽ có danh sách khác nhau và có thể hiện dần trong vài giây đầu khi game đang tải.</p>
+      <div class="tbl"><table>
+        <tr><th>Loại ô</th><th>Cách dùng</th></tr>
+        <tr><td>🔢 Số</td><td>Kéo thanh trượt hoặc gõ số. Khoảng min–max do dev đặt.</td></tr>
+        <tr><td>☑ Bật / tắt</td><td>Tick checkbox.</td></tr>
+        <tr><td>🎨 Màu / chữ</td><td>Chọn màu hoặc gõ chữ.</td></tr>
+        <tr><td>🖼 Ảnh</td><td>Kéo ảnh vào ô hoặc bấm <u>browse</u>. Có giới hạn dung lượng (ghi trong ô). Bấm <b>✕</b> để về ảnh gốc.</td></tr>
+        <tr><td>🔊 Âm thanh</td><td>Kéo file vào ô. <b>Nên dùng MP3</b> và cùng định dạng với âm thanh gốc. <b>✕</b> để về gốc.</td></tr>
+        <tr><td>💃 Spine</td><td>Chọn <b>cùng lúc</b> 3 loại file: <code>.json</code> + <code>.atlas</code> (hoặc <code>.atlas.txt</code>) + ảnh <code>.png</code>. Chỉ nhận Spine dạng JSON, không nhận <code>.skel</code>. Dòng chữ nhỏ dưới ô ghi <b>♻ thay spine gốc</b> = spine mới thay hẳn spine cũ (file không nặng thêm); ghi <b>+ thêm vào</b> = cần dev hỗ trợ.</td></tr>
+      </table></div>
+      <h3>Nhãn trên ô</h3>
+      <ul>
+        <li><span class="badge chg">● đã chỉnh</span> — ô này khác giá trị gốc.</li>
+        <li><span class="badge auto">auto</span> — ô do game tự báo lên. Bình thường, không cần làm gì.</li>
+        <li><span class="badge warn">⚠ chưa thấy trong game</span> — game chưa dùng ô này. Có thể màn đó chưa hiện (vd màn CTA cuối game) → chơi tới đó rồi thử lại. Nếu vẫn vậy, báo dev.</li>
+      </ul>
+    </section>
+
+    <section id="u-preview">
+      <h2><span class="n">4</span>Xem trước</h2>
+      <div class="grid2">
+        <div class="card"><h3 style="margin-top:0">☑ Live update BẬT</h3><p>Đổi là thấy ngay, game không chạy lại. Hợp để thử nhanh chỉ số.</p></div>
+        <div class="card"><h3 style="margin-top:0">☐ Live update TẮT</h3><p>Mỗi lần đổi game chạy lại từ đầu, <b>giống hệt file Export</b>. Dùng để kiểm tra lần cuối trước khi gửi.</p></div>
+      </div>
+      <ul>
+        <li>Ảnh preloader, âm thanh và ảnh của build Unity luôn làm game chạy lại khi đổi — bình thường.</li>
+        <li>Bấm nút tải game / CTA trong lúc xem trước sẽ <b>không mở store</b>, chỉ ghi <code>CTA clicked → link</code> vào log để bạn kiểm tra link. File Export thì CTA hoạt động bình thường.</li>
+        <li><b>⟳</b> xoay ngang để test landscape, <b>↻</b> chạy lại game từ đầu.</li>
+      </ul>
+    </section>
+
+    <section id="u-export">
+      <h2><span class="n">5</span>Xuất file</h2>
+      <div class="grid2">
+        <div class="card"><h3 style="margin-top:0">Export HTML</h3><p>Tải về <b>1 file .html</b> của network đang xem. Dùng khi chỉ cần 1 bản, vd gửi review hoặc test trên điện thoại.</p></div>
+        <div class="card"><h3 style="margin-top:0">Export All</h3><p>Áp cùng thông số cho <b>mọi network</b> trong thư mục super-html, tải về 1 file zip giữ nguyên cấu trúc <code>network/file</code>. Dùng khi giao bản cuối.</p></div>
+      </div>
+      <ul>
+        <li>Log ghi dung lượng từng file. Vượt giới hạn (mặc định <b>5 MB</b>) sẽ có cảnh báo → giảm dung lượng ảnh / âm thanh mới.</li>
+        <li>Ảnh mới thường <b>thay hẳn</b> ảnh gốc (file không nặng thêm). Nếu log ghi <code>+ … thêm ảnh mới (ảnh gốc vẫn còn)</code> thì file sẽ nặng hơn — báo dev nếu cần tối ưu.</li>
+      </ul>
+    </section>
+
+    <section id="u-roles">
+      <h2><span class="n">6</span>Mẹo theo vai trò</h2>
+      <div class="roles" role="group" aria-label="Lọc theo vai trò">
+        <button class="chip" data-role="all" aria-pressed="true">Tất cả</button>
+        <button class="chip" data-role="ua" aria-pressed="false">📈 UA / Marketing</button>
+        <button class="chip" data-role="art" aria-pressed="false">🖌 Art / 2D / Anim</button>
+        <button class="chip" data-role="gd" aria-pressed="false">🎮 Game Design</button>
+        <button class="chip" data-role="qa" aria-pressed="false">🧪 QA</button>
+      </div>
+      <div class="grid2">
+        <div class="card role-card" data-role="ua">
+          <h3>📈 UA / Marketing <span class="tag">làm variant</span></h3>
+          <ul>
+            <li>Làm nhiều variant từ 1 build: chỉnh → <b>Export All</b> → đặt tên zip theo variant → <b>Reset</b> → làm variant tiếp.</li>
+            <li>Kiểm tra link store: bấm CTA trong preview, đọc dòng <code>CTA clicked → …</code> trong log.</li>
+            <li>Đọc dòng <code>✓ network/file … MB</code> sau Export All để biết bản nào vượt giới hạn dung lượng của network.</li>
+            <li>Muốn tên file export cố định (vd mã campaign) → nhờ dev thêm <code>exportName</code> vào config.</li>
+          </ul>
+        </div>
+        <div class="card role-card" data-role="art">
+          <h3>🖌 Art / 2D / Anim <span class="tag">thay asset</span></h3>
+          <ul>
+            <li>Giữ <b>đúng tỉ lệ</b> ảnh gốc (xem kích thước trong dòng chữ nhỏ dưới ô ảnh). Khác tỉ lệ thì ảnh được thu vừa khung, phần dư trong suốt.</li>
+            <li>Dùng <b>PNG</b> cho ảnh có nền trong suốt. Ảnh gốc là JPG thì ảnh mới sẽ được phủ kín khung (có thể bị cắt mép).</li>
+            <li>Ảnh nằm trong atlas: chỉ đúng vùng sprite đó được thay, phần còn lại của atlas giữ nguyên.</li>
+            <li>Build Unity có cảnh báo <b>Tight</b>: ảnh mới bị cắt theo viền ảnh cũ → nhờ dev đổi Sprite Mesh Type sang Full Rect.</li>
+            <li>Spine: export dạng <b>JSON</b> bằng <b>cùng phiên bản Spine</b> với bản gốc (rê chuột vào dòng chữ nhỏ dưới ô để xem), số ảnh page <b>không nhiều hơn</b> bản gốc, và giữ <b>đúng tên animation / skin</b> của bản gốc (vd <code>Idle</code>, <code>Action</code>). Chọn đủ .json + .atlas + mọi ảnh page một lần.</li>
+            <li>Âm thanh: <b>MP3</b> (iOS không phát OGG). Nén nhẹ để file không vượt dung lượng.</li>
+          </ul>
+        </div>
+        <div class="card role-card" data-role="gd">
+          <h3>🎮 Game Design <span class="tag">cân chỉnh</span></h3>
+          <ul>
+            <li>Bật <b>Live update</b> để chỉnh độ khó khi đang chơi; tắt đi rồi chơi lại từ đầu để cảm nhận đúng trải nghiệm thật.</li>
+            <li>Thanh kéo bị giới hạn min–max. Cần khoảng rộng hơn → báo dev đổi <code>min/max</code>.</li>
+            <li>Cần thêm thông số mới (vd tốc độ quái) → gửi dev: tên thông số, nhóm, khoảng giá trị. Dev thêm vào code là ô tự hiện, không cần sửa tool.</li>
+            <li>Ghi lại bộ thông số tốt: chụp màn hình cột thông số, hoặc gửi luôn file Export.</li>
+          </ul>
+        </div>
+        <div class="card role-card" data-role="qa">
+          <h3>🧪 QA <span class="tag">kiểm tra</span></h3>
+          <ul>
+            <li>Tắt Live update trước khi test — preview lúc đó giống file Export.</li>
+            <li>Đổi network ở ô chọn để test từng bản; xoay ⟳ để test landscape.</li>
+            <li>Mở file Export trên điện thoại thật để kiểm tra lần cuối.</li>
+            <li>Khi báo lỗi, gửi kèm nội dung khung log (chọn và copy được).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="u-log">
+      <h2><span class="n">7</span>Đọc log</h2>
+      <div class="tbl"><table>
+        <tr><th>Ký hiệu</th><th>Nghĩa</th></tr>
+        <tr><td><code>→ key = …</code></td><td>Vừa gửi giá trị mới vào game.</td></tr>
+        <tr><td><code>+ auto: key</code></td><td>Game vừa báo thêm 1 ô chỉnh.</td></tr>
+        <tr><td><code>♻ …</code></td><td>Đã thay hẳn ảnh / âm thanh gốc (tốt — file không nặng thêm).</td></tr>
+        <tr><td><code>+ … thêm ảnh mới</code></td><td>Không thay được ảnh gốc, ảnh mới được thêm vào → file nặng hơn. Lý do ghi ngay sau.</td></tr>
+        <tr><td><code>⚠ …</code></td><td>Cảnh báo, thường kèm lý do và cách sửa.</td></tr>
+        <tr><td><code>✓</code> / <code>✗</code></td><td>Export All: file thành công / lỗi.</td></tr>
+        <tr><td><code>CTA clicked → …</code></td><td>Người chơi bấm tải game; link store là phần sau mũi tên.</td></tr>
+      </table></div>
+    </section>
+
+    <section id="u-faq">
+      <h2><span class="n">?</span>Lỗi thường gặp</h2>
+      <details><summary>Cột thông số trống / thiếu ô</summary>
+        <p>Đợi game tải xong vài giây. Một số ô chỉ hiện khi tới màn đó (vd ảnh màn CTA). Vẫn thiếu → build cũ chưa có ô đó, nhờ dev build lại hoặc gửi <code>preview.config.json</code>.</p></details>
+      <details><summary>Game đứng ở màn tải (preloader)</summary>
+        <p>Bấm ↻. Nếu vẫn kẹt: bỏ ô vừa chỉnh (✕) để biết ô nào gây lỗi, rồi báo dev kèm log.</p></details>
+      <details><summary>"Ảnh quá lớn" / "Âm thanh quá lớn"</summary>
+        <p>Nén file (vd TinyPNG cho ảnh, giảm bitrate MP3) rồi thử lại. Giới hạn ghi trong từng ô.</p></details>
+      <details><summary>Đổi âm thanh nhưng không nghe khác</summary>
+        <p>File mới phải cùng định dạng với gốc (thường là MP3) — xem log có dòng ⚠ không. Trình duyệt có thể chặn âm thanh tới khi bạn bấm vào game 1 lần.</p></details>
+      <details><summary>Thả spine vào nhưng bị từ chối / log ⚠</summary>
+        <p>Đọc dòng ⚠ trong log: <b>khác phiên bản Spine</b> → export lại bằng đúng bản ghi trong log; <b>nhiều ảnh page hơn</b> → gộp ảnh (tăng kích thước page khi pack); <b>thiếu animation</b> → vẫn chạy được nhưng chỗ nào game gọi animation đó sẽ lỗi, nên đặt tên giống bản gốc.</p></details>
+      <details><summary>Muốn xoá config đã nhớ / mở game khác</summary>
+        <p>Kéo <code>preview.config.json</code> của game khác vào là thay. Không có config thì tool dùng mặc định, vẫn chạy được.</p></details>
+      <details><summary>Kéo thả không ăn</summary>
+        <p>Dùng nút 📂 / 📁 thay thế. Dùng Chrome / Edge bản mới.</p></details>
+    </section>
+  </div>
+
+  <!-- ===================================================== DEVELOPER ===================================================== -->
+  <div class="panel" id="p-dev" role="tabpanel" aria-labelledby="tab-dev" hidden>
+    <div class="toc">
+      <a href="#d-arch">Kiến trúc</a><a href="#d-cocos">Cocos: PlayableConfig</a><a href="#d-image">Ảnh & âm thanh</a>
+      <a href="#d-live">Live update</a><a href="#d-unity">Unity (Luna)</a><a href="#d-config">preview.config.json</a>
+      <a href="#d-export">Export</a><a href="#d-proto">Giao thức</a><a href="#d-maint">Bảo trì</a>
+    </div>
+
+    <section id="d-arch">
+      <h2><span class="n">1</span>Kiến trúc</h2>
+      <p><code>index.html</code> là bản <b>độc lập</b>: 1 file, nhúng sẵn JSZip, chạy từ <code>file://</code>, không fetch gì. Build được nạp bằng kéo thả, chạy trong <code>iframe.srcdoc</code> (sandbox <code>allow-scripts allow-same-origin</code>). Danh sách ô chỉnh dựng từ 3 nguồn, trùng key thì trên thắng:</p>
+      <ol>
+        <li><code>config.params</code> trong <code>preview.config.json</code> (tùy chọn, kéo thả vào)</li>
+        <li><code>BUILTIN_PARAMS</code> trong <code>index.html</code> (vd <code>SplashLogo</code> cho mọi build Cocos)</li>
+        <li>Schema game tự báo qua <code>PlayableConfig</code> — chỉ điền field còn thiếu cho key ở 1–2</li>
+      </ol>
+      <div class="flow">
+        <span class="box">Game: <code>getX / declare</code></span><span class="ar">→ postMessage <code>parameter-schema</code> →</span>
+        <span class="box">Editor: <code>mergeSchema</code> → render</span><span class="ar">→ người dùng chỉnh →</span>
+        <span class="box"><code>parameter-update</code></span><span class="ar">→</span><span class="box"><code>PlayableConfig.on(key)</code></span>
+      </div>
+      <p class="muted">Chi tiết đầy đủ: <code>tools/EDIT_PREVIEW.md</code>.</p>
+    </section>
+
+    <section id="d-cocos">
+      <h2><span class="n">2</span>Cocos: thêm thông số bằng <code>PlayableConfig</code></h2>
+      <p>Copy <code>assets/scripts/Playable/</code> (kèm <code>.meta</code>) vào project. Không gắn vào scene, không phụ thuộc editor — không có editor thì mọi getter trả <code>def</code>, game chạy y như cũ.</p>
+<pre><code>import { PlayableConfig } from '../Playable/PlayableConfig';
+
+PlayableConfig.getNumber(key, def, meta?)     // float
+PlayableConfig.getInt(key, def, meta?)        // làm tròn
+PlayableConfig.getBool(key, def, meta?)       // checkbox
+PlayableConfig.getString(key, def, meta?)     // text; meta.type 'image' | 'color'
+PlayableConfig.getIntArray(key, defArr, meta?)    // key_1, key_2, … (mỗi phần tử 1 ô)
+PlayableConfig.getNumberArray(key, defArr, meta?)
+PlayableConfig.declare(key, type, def, meta?) // chỉ khai báo (cho key đọc muộn)
+PlayableConfig.imageSource(spriteFrame, fit?) // meta → Export THAY ảnh gốc
+PlayableConfig.audioSource(audioClip)         // meta → thay clip gốc
+PlayableConfig.spineSource(skeletonData)      // meta → thay spine gốc
+PlayableConfig.has(key)
+PlayableConfig.on(key | '*', cb, this)
+PlayableConfig.off(this)                      // BẮT BUỘC trong onDestroy</code></pre>
+      <p><code>meta</code> = <code>{ label?, group?, type?, min?, max?, step?, hint?, maxKB? }</code>, <code>type</code> ∈ <code>int | float | bool | string | image | color | audio | spine</code>.</p>
+      <h3>Recipe</h3>
+<pre><code>// onLoad: khai báo sớm để editor thấy ngay + nghe thay đổi
+PlayableConfig.declare('shootDmg', 'int', this.shootDmg,
+    { group: 'Player', label: 'Shoot Dmg', min: 1, max: 10, step: 1 });
+PlayableConfig.on('shootDmg', () =&gt; this.onShootDmgChanged(), this);
+
+// getter — mọi nơi dùng getter, luôn clamp (file export có thể bị sửa tay)
+getShootDmg() {
+    return Math.max(1, PlayableConfig.getInt('shootDmg', this.shootDmg,
+        { group: 'Player', label: 'Shoot Dmg', min: 1, max: 10, step: 1 }));
+}
+
+onDestroy() { PlayableConfig.off(this); }</code></pre>
+      <ul>
+        <li><code>def</code> = giá trị <code>@property</code> (Inspector) → build thường không đổi hành vi.</li>
+        <li><code>key</code> phân biệt hoa thường, phải trùng 100% với config.</li>
+        <li><b>Luôn truyền <code>min/max</code></b>; nếu không, editor tự suy (int: <code>min(0,def)..max(10, def×4)</code>).</li>
+        <li><code>group</code> = tên nhóm ở cột trái; thiếu → <code>Auto</code>. Default báo lên = <code>def</code> của lần đăng ký đầu tiên.</li>
+        <li>Key chỉ đọc muộn (vd wave 3) → gọi <code>declare</code> trong <code>onLoad</code>, nếu không editor sẽ chưa thấy.</li>
+      </ul>
+    </section>
+
+    <section id="d-image">
+      <h2><span class="n">3</span>Ảnh, âm thanh, spine</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0">Ảnh UI — không cần code</h3>
+          <p>Gắn component <code>PlayableImage</code> (menu <code>Playable/PlayableImage</code>) vào node có Sprite, điền <code>paramKey</code>, chọn <code>sizeMode</code>: <code>FitInside</code> | <code>Stretch</code> | <code>ImageSize</code>. Nhiều node dùng chung key được.</p>
+          <p class="muted">Node ẩn lúc vào game (vd màn CTA) chỉ báo khi được bật → khai báo key đó trong <code>config.params</code>.</p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Ảnh dùng trong logic</h3>
+          <p>Gộp <code>imageSource(frameGốc)</code> vào meta để Export <b>thay thế</b> ảnh gốc:</p>
+<pre><code>PlayableConfig.declare('joydotFrame', 'image', '',
+  Object.assign({ group: 'UI' },
+    PlayableConfig.imageSource(this.joyDotFrame)));</code></pre>
+          <p>Load bằng <code>assetManager.loadRemote</code>, đặt <code>frame.name</code> duy nhất, bỏ callback cũ khi URL đã đổi.</p>
+        </div>
+      </div>
+      <h3>Thay thế vs thêm vào (khi Export)</h3>
+      <div class="tbl"><table>
+        <tr><th>Chế độ</th><th>Khi nào</th><th>Kết quả</th></tr>
+        <tr><td><b>♻ Thay thế</b></td><td>Ảnh có <code>replaceUuid</code> (từ <code>imageSource</code> / <code>PlayableImage</code>)</td><td>Ảnh mới vẽ vào đúng <code>replaceRect</code> trên texture gốc, giữ kích thước texture → atlas không lệch. Ảnh gốc bị ghi đè.</td></tr>
+        <tr><td><b>+ Thêm vào</b></td><td>Không có uuid, frame bị xoay trong atlas (<code>replaceRotated</code>), 1 key nhiều ảnh gốc (<code>replaceConflict</code>), không thấy uuid trong build</td><td>Ảnh gốc vẫn còn, ảnh mới bake vào script và nạp đè lúc chạy → file nặng hơn.</td></tr>
+      </table></div>
+      <ul>
+        <li><code>replaceFit</code>: <code>contain</code> (mặc định) | <code>stretch</code> | <code>cover</code> (mặc định khi ảnh gốc là JPG).</li>
+        <li><b>Âm thanh</b> (<code>type: 'audio'</code> + <code>audioSource(clip)</code>): editor luôn thay thẳng file clip trong <code>window.__res</code>, cả lúc preview (đổi là reload). Game không cần code load. File mới phải cùng định dạng clip gốc.</li>
+        <li><b>Spine</b> (<code>type: 'spine'</code>): gắn <code>PlayableSpine</code> (menu <code>Playable/PlayableSpine</code>) vào node có <code>sp.Skeleton</code>, hoặc gộp <code>PlayableConfig.spineSource(skeletonData)</code> vào meta. Editor <b>thay thế</b> SkeletonData gốc (json + atlas + tên page, trong import json ở <code>__res</code> hoặc <code>__zip</code>) và ghi đè ảnh page cùng uuid → không cần code, file không nặng thêm, đổi là reload. Điều kiện: JSON (không <code>.skel</code>), cùng major.minor phiên bản Spine, số page ≤ gốc. Không có <code>spineSource</code> → thêm vào: bake <code>{ name, json, atlas, textures }</code>, game phải tự đọc.</li>
+        <li><b>SplashLogo</b> (builtin, <code>htmlOnly</code>): editor sửa thẳng <code>settings.splashScreen.logo</code> — cần Project Settings › Splash Screen dùng logo <b>custom</b>.</li>
+      </ul>
+    </section>
+
+    <section id="d-live">
+      <h2><span class="n">4</span>Live update</h2>
+      <div class="tbl"><table>
+        <tr><th>Trường hợp</th><th>Cách áp</th></tr>
+        <tr><td>Gán thẳng được</td><td>Gán lại property trong listener (vd volume).</td></tr>
+        <tr><td>Ảnh hưởng nhiều object đang sống</td><td>Duyệt và cập nhật (vd HP quái còn sống).</td></tr>
+        <tr><td>Phải dựng lại cả cụm</td><td>Huỷ và tạo lại (vd <code>startWave(i, true)</code>).</td></tr>
+        <tr><td>Getter gọi mỗi lần dùng</td><td>Không cần <code>on()</code>.</td></tr>
+        <tr><td>Node đang ẩn</td><td>Áp lại trong <code>onEnable</code>.</td></tr>
+      </table></div>
+      <div class="note warn"><b>Bẫy khi dựng lại giữa chừng:</b> dùng số thế hệ (<code>gen</code>) để vô hiệu timer/schedule cũ; bỏ qua hiệu ứng 1 lần (tutorial, buff, sound mở đầu) khi rebuild; với load ảnh async, kiểm tra URL còn đúng và <code>this.isValid</code> trong callback.</div>
+      <p>Live update <b>tắt</b> hoặc khi Export: không có postMessage — giá trị được bake vào <code>&lt;script&gt;</code> đầu <code>&lt;head&gt;</code>, game đọc lúc khởi động.</p>
+    </section>
+
+    <section id="d-unity">
+      <h2><span class="n">5</span>Unity (Luna + GakuLunaPlugin)</h2>
+      <p>Tool tự nhận build Luna và đọc danh sách asset từ <code>bundle.json</code> trong build. <b>Không cần code game</b> để thay ảnh / âm thanh:</p>
+      <ul>
+        <li>Nhóm <b>Ảnh build</b> (<code>img:&lt;path&gt;</code>) và <b>Âm thanh build</b> (<code>snd:&lt;path&gt;</code>) tự sinh; ảnh preloader thành ô <code>LunaPreloader</code>.</li>
+        <li>Ảnh mới được ghép vào texture gốc (giữ kích thước) rồi mã hoá lại; với zip nhiều file thì ghi đè file trong zip.</li>
+        <li>Muốn danh sách gọn: khai báo trong C# bằng <code>PlayableConfig.ImageSource</code> / <code>AudioSource</code> → khi có ít nhất 1 ImageSource, tool chỉ hiện ảnh đã khai báo.</li>
+        <li>Sprite Mesh Type = <b>Tight</b> sẽ cắt ảnh mới theo viền cũ → đổi sang <b>Full Rect</b>.</li>
+      </ul>
+<pre><code>"lunaAssets": {
+  "include": ["Assets/Art/UI/**"],      // glob trên path Unity
+  "exclude": ["**/Fonts/**"],
+  "showAll": false                      // true = hiện tất cả, không ẩn gì
+}</code></pre>
+    </section>
+
+    <section id="d-config">
+      <h2><span class="n">6</span><code>preview.config.json</code></h2>
+      <p>Không bắt buộc. Kéo vào trang để áp; được nhớ trong <code>localStorage</code> (<code>edit-preview-standalone-config</code>). Bản độc lập bỏ qua <code>src</code> / <code>superHtmlRoot</code>.</p>
+<pre><code>{
+  "title": "PLY256 Space Shooter",
+  "exportName": "PLY256",
+  "sizeLimitMB": { "default": 5, "applovin": 5 },
+  "groups": [ { "group": "UI", "icon": "🖼", "desc": "Thay ảnh UI" } ],
+  "params": [
+    { "key": "CTAIcon", "group": "UI", "label": "CTA Icon",
+      "type": "image", "default": "", "maxKB": 2048 }
+  ]
+}</code></pre>
+      <div class="tbl"><table>
+        <tr><th>Trường</th><th>Ghi chú</th></tr>
+        <tr><td><code>title</code></td><td>Tiêu đề editor.</td></tr>
+        <tr><td><code>exportName</code></td><td>Tên gốc file export; mặc định theo tên build. Cũng là khoá cache schema.</td></tr>
+        <tr><td><code>sizeLimitMB</code></td><td>Ngưỡng cảnh báo theo tên thư mục network; <code>default</code> = 5.</td></tr>
+        <tr><td><code>groups</code></td><td>Thứ tự, icon, mô tả nhóm (tên = <code>meta.group</code>).</td></tr>
+        <tr><td><code>params</code></td><td>Khai báo tay / override key: <code>key, group, label, type, default, min, max, step, hint, maxKB</code>.</td></tr>
+        <tr><td><code>lunaAssets</code></td><td>Lọc asset Unity (xem mục 5).</td></tr>
+      </table></div>
+      <p class="muted">Badge <span class="badge warn">⚠ chưa thấy trong game</span> = key có trong config/builtin nhưng game chưa báo: gõ sai key, chưa build lại, hoặc node đang ẩn. Schema được cache theo build (<code>edit-preview-schema:&lt;tên&gt;</code>) để lần sau hiện ô ngay.</p>
+    </section>
+
+    <section id="d-export">
+      <h2><span class="n">7</span>Export</h2>
+      <ul>
+        <li><code>bootstrapScript(values, preview=false)</code> chèn đầu <code>&lt;head&gt;</code>: chỉ khai báo <code>__PLAYABLE_PARAMETERS__</code> + <code>mainTheOneSdk.getParameterValue</code>. Không listener, không override <code>window.open</code> → CTA mở store bình thường.</li>
+        <li>Ô ảnh / âm thanh rỗng bị bỏ khỏi script (dùng asset gốc) cho file gọn.</li>
+        <li><b>Export All</b>: chèn vào mọi <code>*.html</code> và <code>index.html</code> trong mọi <code>*.zip</code> của thư mục super-html; patch thêm <code>.js</code> trong zip (Facebook: <code>res.js</code>; Luna: <code>assets/scripts.js</code>). Bỏ qua file <code>*_edited.*</code>. Kết quả: <code>&lt;exportName&gt;_custom_all.zip</code>.</li>
+      </ul>
+    </section>
+
+    <section id="d-proto">
+      <h2><span class="n">8</span>Giao thức postMessage</h2>
+      <div class="tbl"><table>
+        <tr><th>Hướng</th><th>Message</th><th>Ghi chú</th></tr>
+        <tr><td>Editor → game</td><td><code>{type:'parameter-update', parameters:{key:{default:v}}}</code></td><td>Bootstrap ghi <code>__PLAYABLE_PARAMETERS__</code> rồi gọi <code>mainTheOnePlayable.onParameterUpdated({key})</code>.</td></tr>
+        <tr><td>Game → editor</td><td><code>{type:'parameter-schema', params:[…]}</code></td><td>Debounce 200 ms; chỉ gửi khi có cờ <code>__PLAYABLE_LISTENER_REGISTERED__</code> (bản Export không gửi).</td></tr>
+        <tr><td>Editor → game</td><td><code>{type:'parameter-schema-request'}</code></td><td>Game gửi lại toàn bộ schema.</td></tr>
+        <tr><td>Game → editor</td><td><code>{type:'redirect-notification', url}</code></td><td>Từ <code>window.open</code> bị chặn trong preview → log <code>CTA clicked</code>.</td></tr>
+      </table></div>
+      <p>Thứ tự đọc giá trị trong game: <code>mainTheOneSdk.getParameterValue(key)</code> → <code>__PLAYABLE_PARAMETERS__[key]</code> → <code>def</code>. <code>''</code> / <code>null</code> = không có.</p>
+    </section>
+
+    <section id="d-maint">
+      <h2><span class="n">9</span>Bảo trì tool</h2>
+      <ul>
+        <li>Bản này sinh từ <code>tools/preview-editor/index.html</code> (bản có server). Sửa logic chung (bootstrap, render field, export) thì <b>sửa cả hai</b>.</li>
+        <li>Thêm loại ô mới: nhánh trong <code>renderFields()</code> theo mẫu <code>renderBoolField</code> / <code>renderSpineField</code>, dùng <code>fieldTop(p)</code>, gọi <code>setValue(p.key, v, true)</code>; bổ sung <code>normalizeParam()</code> và <code>ParamType</code> trong <code>PlayableConfig.ts</code>.</li>
+        <li>Thêm loại <code>htmlOnly</code> mới: thêm vào <code>BUILTIN_PARAMS</code> + nhánh trong <code>patchHtml()</code> (chỉ khi dùng được cho mọi game).</li>
+        <li>Không sửa <code>index.html</code> cho riêng từng game — phần riêng nằm trong code game hoặc <code>preview.config.json</code>.</li>
+        <li>Thêm / xoá thông số trong game: cập nhật bảng thông số trong <code>tools/EDIT_PREVIEW.md</code>.</li>
+      </ul>
+    </section>
+  </div>
+
+  <footer>Edit Preview · tài liệu kỹ thuật đầy đủ: <code>tools/EDIT_PREVIEW.md</code></footer>
+</div>
+
+<script>
+(function () {
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+  };
+
+  // Tabs (nhớ qua hash #dev / #user và localStorage)
+  var tabs = { user: document.getElementById('tab-user'), dev: document.getElementById('tab-dev') };
+  var panels = { user: document.getElementById('p-user'), dev: document.getElementById('p-dev') };
+  function show(name, push) {
+    if (!tabs[name]) name = 'user';
+    for (var k in tabs) {
+      tabs[k].setAttribute('aria-selected', String(k === name));
+      panels[k].hidden = k !== name;
+    }
+    store.set('edit-preview-guide-tab', name);
+    if (push) history.replaceState(null, '', '#' + name);
+  }
+  tabs.user.onclick = function () { show('user', true); window.scrollTo(0, 0); };
+  tabs.dev.onclick = function () { show('dev', true); window.scrollTo(0, 0); };
+  // Link mục lục: hash dạng #u-… / #d-… → mở đúng tab
+  function fromHash() {
+    var h = location.hash.slice(1);
+    if (h === 'dev' || h.indexOf('d-') === 0) show('dev');
+    else if (h === 'user' || h.indexOf('u-') === 0) show('user');
+    else show(store.get('edit-preview-guide-tab') || 'user');
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+
+  // Lọc thẻ theo vai trò
+  var chips = document.querySelectorAll('.chip');
+  var cards = document.querySelectorAll('.role-card');
+  chips.forEach(function (c) {
+    c.onclick = function () {
+      var r = c.getAttribute('data-role');
+      chips.forEach(function (x) { x.setAttribute('aria-pressed', String(x === c)); });
+      cards.forEach(function (card) { card.hidden = r !== 'all' && card.getAttribute('data-role') !== r; });
+    };
+  });
+
+  // Sáng / tối
+  var root = document.documentElement;
+  var saved = store.get('edit-preview-guide-theme');
+  if (saved) root.setAttribute('data-theme', saved);
+  document.getElementById('themeBtn').onclick = function () {
+    var dark = root.getAttribute('data-theme') === 'dark' ||
+      (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = dark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    store.set('edit-preview-guide-theme', next);
+  };
+})();
+</script>
+</body>
+</html>

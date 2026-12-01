@@ -127,6 +127,9 @@
   .flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px; }
   .flow span.box { border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:4px 9px; }
   .flow span.ar { color:var(--muted); }
+  .platform { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:700; padding:12px 16px; margin:8px 0 18px; border-radius:12px; background:var(--accent-soft); color:var(--accent); scroll-margin-top:80px; }
+  .platform small { font-size:13px; font-weight:400; color:var(--muted); }
+  .platform + section { margin-top:0; }
   footer { color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:14px; }
 </style>
 </head>
@@ -347,188 +350,114 @@
   <!-- ===================================================== DEVELOPER ===================================================== -->
   <div class="panel" id="p-dev" role="tabpanel" aria-labelledby="tab-dev" hidden>
     <div class="toc">
-      <a href="#d-arch">Kiến trúc</a><a href="#d-cocos">Cocos: PlayableConfig</a><a href="#d-image">Ảnh & âm thanh</a>
-      <a href="#d-live">Live update</a><a href="#d-unity">Unity (Luna)</a><a href="#d-config">preview.config.json</a>
-      <a href="#d-export">Export</a><a href="#d-proto">Giao thức</a><a href="#d-maint">Bảo trì</a>
+      <a href="#d-cocos">🟦 Cocos</a><a href="#d-unity">⬛ Unity (Luna)</a>
     </div>
 
-    <section id="d-arch">
-      <h2><span class="n">1</span>Kiến trúc</h2>
-      <p><code>index.html</code> là bản <b>độc lập</b>: 1 file, nhúng sẵn JSZip, chạy từ <code>file://</code>, không fetch gì. Build được nạp bằng kéo thả, chạy trong <code>iframe.srcdoc</code> (sandbox <code>allow-scripts allow-same-origin</code>). Danh sách ô chỉnh dựng từ 3 nguồn, trùng key thì trên thắng:</p>
-      <ol>
-        <li><code>config.params</code> trong <code>preview.config.json</code> (tùy chọn, kéo thả vào)</li>
-        <li><code>BUILTIN_PARAMS</code> trong <code>index.html</code> (vd <code>SplashLogo</code> cho mọi build Cocos)</li>
-        <li>Schema game tự báo qua <code>PlayableConfig</code> — chỉ điền field còn thiếu cho key ở 1–2</li>
-      </ol>
-      <div class="flow">
-        <span class="box">Game: <code>getX / declare</code></span><span class="ar">→ postMessage <code>parameter-schema</code> →</span>
-        <span class="box">Editor: <code>mergeSchema</code> → render</span><span class="ar">→ người dùng chỉnh →</span>
-        <span class="box"><code>parameter-update</code></span><span class="ar">→</span><span class="box"><code>PlayableConfig.on(key)</code></span>
-      </div>
-      <p class="muted">Chi tiết đầy đủ: <code>tools/EDIT_PREVIEW.md</code>.</p>
-    </section>
+    <!-- ---------------- COCOS ---------------- -->
+    <div class="platform" id="d-cocos"><span>🟦</span>Cocos Creator <small>TypeScript</small></div>
 
-    <section id="d-cocos">
-      <h2><span class="n">2</span>Cocos: thêm thông số bằng <code>PlayableConfig</code></h2>
-      <p>Copy <code>assets/scripts/Playable/</code> (kèm <code>.meta</code>) vào project. Không gắn vào scene, không phụ thuộc editor — không có editor thì mọi getter trả <code>def</code>, game chạy y như cũ.</p>
-<pre><code>import { PlayableConfig } from '../Playable/PlayableConfig';
-
-PlayableConfig.getNumber(key, def, meta?)     // float
-PlayableConfig.getInt(key, def, meta?)        // làm tròn
-PlayableConfig.getBool(key, def, meta?)       // checkbox
-PlayableConfig.getString(key, def, meta?)     // text; meta.type 'image' | 'color'
-PlayableConfig.getIntArray(key, defArr, meta?)    // key_1, key_2, … (mỗi phần tử 1 ô)
-PlayableConfig.getNumberArray(key, defArr, meta?)
-PlayableConfig.declare(key, type, def, meta?) // chỉ khai báo (cho key đọc muộn)
-PlayableConfig.imageSource(spriteFrame, fit?) // meta → Export THAY ảnh gốc
-PlayableConfig.audioSource(audioClip)         // meta → thay clip gốc
-PlayableConfig.spineSource(skeletonData)      // meta → thay spine gốc
-PlayableConfig.has(key)
-PlayableConfig.on(key | '*', cb, this)
-PlayableConfig.off(this)                      // BẮT BUỘC trong onDestroy</code></pre>
-      <p><code>meta</code> = <code>{ label?, group?, type?, min?, max?, step?, hint?, maxKB? }</code>, <code>type</code> ∈ <code>int | float | bool | string | image | color | audio | spine</code>.</p>
-      <h3>Recipe</h3>
-<pre><code>// onLoad: khai báo sớm để editor thấy ngay + nghe thay đổi
-PlayableConfig.declare('shootDmg', 'int', this.shootDmg,
-    { group: 'Player', label: 'Shoot Dmg', min: 1, max: 10, step: 1 });
-PlayableConfig.on('shootDmg', () =&gt; this.onShootDmgChanged(), this);
-
-// getter — mọi nơi dùng getter, luôn clamp (file export có thể bị sửa tay)
-getShootDmg() {
+    <section id="d-cocos-param">
+      <h2><span class="n">1</span>Thêm thông số</h2>
+      <h3>Bước 1 — Copy thư viện</h3>
+      <p class="muted">Copy <code>cocos/Playable/</code> (kèm <code>.meta</code>) vào <code>assets/scripts/Playable/</code> của project.</p>
+      <h3>Bước 2 — Import</h3>
+      <p class="muted">Đầu file script cần dùng:</p>
+<pre><code>import { PlayableConfig } from '../Playable/PlayableConfig';</code></pre>
+      <h3>Bước 3 — Khai báo + nghe thay đổi</h3>
+      <p class="muted">Trong <code>onLoad()</code>:</p>
+<pre><code>onLoad() {
+    PlayableConfig.declare('shootDmg', 'int', this.shootDmg,
+        { group: 'Player', label: 'Shoot Dmg', min: 1, max: 10, step: 1 });
+    PlayableConfig.on('shootDmg', () =&gt; this.onShootDmgChanged(), this);
+}</code></pre>
+      <h3>Bước 4 — Đọc giá trị</h3>
+      <p class="muted">Thay mọi chỗ đang dùng <code>this.shootDmg</code> bằng getter:</p>
+<pre><code>getShootDmg() {
     return Math.max(1, PlayableConfig.getInt('shootDmg', this.shootDmg,
         { group: 'Player', label: 'Shoot Dmg', min: 1, max: 10, step: 1 }));
-}
-
-onDestroy() { PlayableConfig.off(this); }</code></pre>
-      <ul>
-        <li><code>def</code> = giá trị <code>@property</code> (Inspector) → build thường không đổi hành vi.</li>
-        <li><code>key</code> phân biệt hoa thường, phải trùng 100% với config.</li>
-        <li><b>Luôn truyền <code>min/max</code></b>; nếu không, editor tự suy (int: <code>min(0,def)..max(10, def×4)</code>).</li>
-        <li><code>group</code> = tên nhóm ở cột trái; thiếu → <code>Auto</code>. Default báo lên = <code>def</code> của lần đăng ký đầu tiên.</li>
-        <li>Key chỉ đọc muộn (vd wave 3) → gọi <code>declare</code> trong <code>onLoad</code>, nếu không editor sẽ chưa thấy.</li>
-      </ul>
-    </section>
-
-    <section id="d-image">
-      <h2><span class="n">3</span>Ảnh, âm thanh, spine</h2>
-      <div class="grid2">
-        <div class="card">
-          <h3 style="margin-top:0">Ảnh UI — không cần code</h3>
-          <p>Gắn component <code>PlayableImage</code> (menu <code>Playable/PlayableImage</code>) vào node có Sprite, điền <code>paramKey</code>, chọn <code>sizeMode</code>: <code>FitInside</code> | <code>Stretch</code> | <code>ImageSize</code>. Nhiều node dùng chung key được.</p>
-          <p class="muted">Node ẩn lúc vào game (vd màn CTA) chỉ báo khi được bật → khai báo key đó trong <code>config.params</code>.</p>
-        </div>
-        <div class="card">
-          <h3 style="margin-top:0">Ảnh dùng trong logic</h3>
-          <p>Gộp <code>imageSource(frameGốc)</code> vào meta để Export <b>thay thế</b> ảnh gốc:</p>
-<pre><code>PlayableConfig.declare('joydotFrame', 'image', '',
-  Object.assign({ group: 'UI' },
-    PlayableConfig.imageSource(this.joyDotFrame)));</code></pre>
-          <p>Load bằng <code>assetManager.loadRemote</code>, đặt <code>frame.name</code> duy nhất, bỏ callback cũ khi URL đã đổi.</p>
-        </div>
-      </div>
-      <h3>Thay thế vs thêm vào (khi Export)</h3>
-      <div class="tbl"><table>
-        <tr><th>Chế độ</th><th>Khi nào</th><th>Kết quả</th></tr>
-        <tr><td><b>♻ Thay thế</b></td><td>Ảnh có <code>replaceUuid</code> (từ <code>imageSource</code> / <code>PlayableImage</code>)</td><td>Ảnh mới vẽ vào đúng <code>replaceRect</code> trên texture gốc, giữ kích thước texture → atlas không lệch. Ảnh gốc bị ghi đè.</td></tr>
-        <tr><td><b>+ Thêm vào</b></td><td>Không có uuid, frame bị xoay trong atlas (<code>replaceRotated</code>), 1 key nhiều ảnh gốc (<code>replaceConflict</code>), không thấy uuid trong build</td><td>Ảnh gốc vẫn còn, ảnh mới bake vào script và nạp đè lúc chạy → file nặng hơn.</td></tr>
-      </table></div>
-      <ul>
-        <li><code>replaceFit</code>: <code>contain</code> (mặc định) | <code>stretch</code> | <code>cover</code> (mặc định khi ảnh gốc là JPG).</li>
-        <li><b>Âm thanh</b> (<code>type: 'audio'</code> + <code>audioSource(clip)</code>): editor luôn thay thẳng file clip trong <code>window.__res</code>, cả lúc preview (đổi là reload). Game không cần code load. File mới phải cùng định dạng clip gốc.</li>
-        <li><b>Spine</b> (<code>type: 'spine'</code>): gắn <code>PlayableSpine</code> (menu <code>Playable/PlayableSpine</code>) vào node có <code>sp.Skeleton</code>, hoặc gộp <code>PlayableConfig.spineSource(skeletonData)</code> vào meta. Editor <b>thay thế</b> SkeletonData gốc (json + atlas + tên page, trong import json ở <code>__res</code> hoặc <code>__zip</code>) và ghi đè ảnh page cùng uuid → không cần code, file không nặng thêm, đổi là reload. Điều kiện: JSON (không <code>.skel</code>), cùng major.minor phiên bản Spine, số page ≤ gốc. Không có <code>spineSource</code> → thêm vào: bake <code>{ name, json, atlas, textures }</code>, game phải tự đọc.</li>
-        <li><b>SplashLogo</b> (builtin, <code>htmlOnly</code>): editor sửa thẳng <code>settings.splashScreen.logo</code> — cần Project Settings › Splash Screen dùng logo <b>custom</b>.</li>
-      </ul>
-    </section>
-
-    <section id="d-live">
-      <h2><span class="n">4</span>Live update</h2>
-      <div class="tbl"><table>
-        <tr><th>Trường hợp</th><th>Cách áp</th></tr>
-        <tr><td>Gán thẳng được</td><td>Gán lại property trong listener (vd volume).</td></tr>
-        <tr><td>Ảnh hưởng nhiều object đang sống</td><td>Duyệt và cập nhật (vd HP quái còn sống).</td></tr>
-        <tr><td>Phải dựng lại cả cụm</td><td>Huỷ và tạo lại (vd <code>startWave(i, true)</code>).</td></tr>
-        <tr><td>Getter gọi mỗi lần dùng</td><td>Không cần <code>on()</code>.</td></tr>
-        <tr><td>Node đang ẩn</td><td>Áp lại trong <code>onEnable</code>.</td></tr>
-      </table></div>
-      <div class="note warn"><b>Bẫy khi dựng lại giữa chừng:</b> dùng số thế hệ (<code>gen</code>) để vô hiệu timer/schedule cũ; bỏ qua hiệu ứng 1 lần (tutorial, buff, sound mở đầu) khi rebuild; với load ảnh async, kiểm tra URL còn đúng và <code>this.isValid</code> trong callback.</div>
-      <p>Live update <b>tắt</b> hoặc khi Export: không có postMessage — giá trị được bake vào <code>&lt;script&gt;</code> đầu <code>&lt;head&gt;</code>, game đọc lúc khởi động.</p>
-    </section>
-
-    <section id="d-unity">
-      <h2><span class="n">5</span>Unity (Luna + GakuLunaPlugin)</h2>
-      <p>Tool tự nhận build Luna và đọc danh sách asset từ <code>bundle.json</code> trong build. <b>Không cần code game</b> để thay ảnh / âm thanh:</p>
-      <ul>
-        <li>Nhóm <b>Ảnh build</b> (<code>img:&lt;path&gt;</code>) và <b>Âm thanh build</b> (<code>snd:&lt;path&gt;</code>) tự sinh; ảnh preloader thành ô <code>LunaPreloader</code>.</li>
-        <li>Ảnh mới được ghép vào texture gốc (giữ kích thước) rồi mã hoá lại; với zip nhiều file thì ghi đè file trong zip.</li>
-        <li>Muốn danh sách gọn: khai báo trong C# bằng <code>PlayableConfig.ImageSource</code> / <code>AudioSource</code> → khi có ít nhất 1 ImageSource, tool chỉ hiện ảnh đã khai báo.</li>
-        <li>Sprite Mesh Type = <b>Tight</b> sẽ cắt ảnh mới theo viền cũ → đổi sang <b>Full Rect</b>.</li>
-      </ul>
-<pre><code>"lunaAssets": {
-  "include": ["Assets/Art/UI/**"],      // glob trên path Unity
-  "exclude": ["**/Fonts/**"],
-  "showAll": false                      // true = hiện tất cả, không ẩn gì
 }</code></pre>
+      <h3>Bước 5 — Huỷ listener</h3>
+      <p class="muted">Trong <code>onDestroy()</code>:</p>
+<pre><code>onDestroy() { PlayableConfig.off(this); }</code></pre>
+      <h3>Các hàm khác</h3>
+<pre><code>PlayableConfig.getNumber('speed', this.speed, { group: 'Player', min: 0, max: 20, step: 0.1 });
+PlayableConfig.getBool('showTutorial', true, { group: 'Gameplay' });
+PlayableConfig.getString('ctaColor', '#ffcc00', { group: 'UI', type: 'color' });</code></pre>
     </section>
 
-    <section id="d-config">
-      <h2><span class="n">6</span><code>preview.config.json</code></h2>
-      <p>Không bắt buộc. Kéo vào trang để áp; được nhớ trong <code>localStorage</code> (<code>edit-preview-standalone-config</code>). Bản độc lập bỏ qua <code>src</code> / <code>superHtmlRoot</code>.</p>
+    <section id="d-cocos-image">
+      <h2><span class="n">2</span>Thay ảnh</h2>
+      <h3>Ảnh UI — không cần code</h3>
+      <p class="muted">Chọn node có Sprite → <b>Add Component › Playable/PlayableImage</b> → điền:</p>
+<pre><code>paramKey : CTAIcon
+sizeMode : FitInside   // FitInside | Stretch | ImageSize</code></pre>
+      <h3>Ảnh trên node ẩn lúc đầu (vd màn CTA)</h3>
+      <p class="muted">Thêm vào <code>preview.config.json</code>, kéo file này vào trang tool:</p>
 <pre><code>{
-  "title": "PLY256 Space Shooter",
-  "exportName": "PLY256",
-  "sizeLimitMB": { "default": 5, "applovin": 5 },
-  "groups": [ { "group": "UI", "icon": "🖼", "desc": "Thay ảnh UI" } ],
   "params": [
     { "key": "CTAIcon", "group": "UI", "label": "CTA Icon",
       "type": "image", "default": "", "maxKB": 2048 }
   ]
 }</code></pre>
-      <div class="tbl"><table>
-        <tr><th>Trường</th><th>Ghi chú</th></tr>
-        <tr><td><code>title</code></td><td>Tiêu đề editor.</td></tr>
-        <tr><td><code>exportName</code></td><td>Tên gốc file export; mặc định theo tên build. Cũng là khoá cache schema.</td></tr>
-        <tr><td><code>sizeLimitMB</code></td><td>Ngưỡng cảnh báo theo tên thư mục network; <code>default</code> = 5.</td></tr>
-        <tr><td><code>groups</code></td><td>Thứ tự, icon, mô tả nhóm (tên = <code>meta.group</code>).</td></tr>
-        <tr><td><code>params</code></td><td>Khai báo tay / override key: <code>key, group, label, type, default, min, max, step, hint, maxKB</code>.</td></tr>
-        <tr><td><code>lunaAssets</code></td><td>Lọc asset Unity (xem mục 5).</td></tr>
-      </table></div>
-      <p class="muted">Badge <span class="badge warn">⚠ chưa thấy trong game</span> = key có trong config/builtin nhưng game chưa báo: gõ sai key, chưa build lại, hoặc node đang ẩn. Schema được cache theo build (<code>edit-preview-schema:&lt;tên&gt;</code>) để lần sau hiện ô ngay.</p>
     </section>
 
-    <section id="d-export">
-      <h2><span class="n">7</span>Export</h2>
-      <ul>
-        <li><code>bootstrapScript(values, preview=false)</code> chèn đầu <code>&lt;head&gt;</code>: chỉ khai báo <code>__PLAYABLE_PARAMETERS__</code> + <code>mainTheOneSdk.getParameterValue</code>. Không listener, không override <code>window.open</code> → CTA mở store bình thường.</li>
-        <li>Ô ảnh / âm thanh rỗng bị bỏ khỏi script (dùng asset gốc) cho file gọn.</li>
-        <li><b>Export All</b>: chèn vào mọi <code>*.html</code> và <code>index.html</code> trong mọi <code>*.zip</code> của thư mục super-html; patch thêm <code>.js</code> trong zip (Facebook: <code>res.js</code>; Luna: <code>assets/scripts.js</code>). Bỏ qua file <code>*_edited.*</code>. Kết quả: <code>&lt;exportName&gt;_custom_all.zip</code>.</li>
-      </ul>
+    <!-- ---------------- UNITY ---------------- -->
+    <div class="platform" id="d-unity"><span>⬛</span>Unity (Luna) <small>C#</small></div>
+
+    <section id="d-unity-param">
+      <h2><span class="n">1</span>Thêm thông số</h2>
+      <h3>Bước 1 — Copy thư viện</h3>
+      <p class="muted">Copy <code>unity/Playable/</code> (kèm <code>.meta</code>) vào <code>Assets/Scripts/Playable/</code> của project. Không cần <code>using</code>.</p>
+      <h3>Bước 2 — Khai báo + nghe thay đổi</h3>
+      <p class="muted">Trong <code>Awake()</code>:</p>
+<pre><code>void Awake() {
+    PlayableConfig.Declare("shootDmg", "int", shootDmg,
+        new ParamMeta("Player", "Shoot Dmg", 1, 10, 1));
+    PlayableConfig.On("shootDmg", k =&gt; OnShootDmgChanged(), this);
+}</code></pre>
+      <h3>Bước 3 — Đọc giá trị</h3>
+      <p class="muted">Thay mọi chỗ đang dùng <code>shootDmg</code> bằng getter:</p>
+<pre><code>int GetShootDmg() {
+    return Mathf.Max(1, PlayableConfig.GetInt("shootDmg", shootDmg,
+        new ParamMeta("Player", "Shoot Dmg", 1, 10, 1)));
+}</code></pre>
+      <h3>Bước 4 — Huỷ listener</h3>
+      <p class="muted">Trong <code>OnDestroy()</code>:</p>
+<pre><code>void OnDestroy() { PlayableConfig.Off(this); }</code></pre>
+      <h3>Các hàm khác</h3>
+<pre><code>PlayableConfig.GetNumber("speed", speed, new ParamMeta("Player", "Speed", 0, 20, 0.1f));
+PlayableConfig.GetBool("showTutorial", true, new ParamMeta("Gameplay"));
+PlayableConfig.GetString("title", "Play now!", new ParamMeta("UI"));
+PlayableConfig.GetColor("ctaColor", Color.yellow, new ParamMeta("UI"));</code></pre>
     </section>
 
-    <section id="d-proto">
-      <h2><span class="n">8</span>Giao thức postMessage</h2>
-      <div class="tbl"><table>
-        <tr><th>Hướng</th><th>Message</th><th>Ghi chú</th></tr>
-        <tr><td>Editor → game</td><td><code>{type:'parameter-update', parameters:{key:{default:v}}}</code></td><td>Bootstrap ghi <code>__PLAYABLE_PARAMETERS__</code> rồi gọi <code>mainTheOnePlayable.onParameterUpdated({key})</code>.</td></tr>
-        <tr><td>Game → editor</td><td><code>{type:'parameter-schema', params:[…]}</code></td><td>Debounce 200 ms; chỉ gửi khi có cờ <code>__PLAYABLE_LISTENER_REGISTERED__</code> (bản Export không gửi).</td></tr>
-        <tr><td>Editor → game</td><td><code>{type:'parameter-schema-request'}</code></td><td>Game gửi lại toàn bộ schema.</td></tr>
-        <tr><td>Game → editor</td><td><code>{type:'redirect-notification', url}</code></td><td>Từ <code>window.open</code> bị chặn trong preview → log <code>CTA clicked</code>.</td></tr>
-      </table></div>
-      <p>Thứ tự đọc giá trị trong game: <code>mainTheOneSdk.getParameterValue(key)</code> → <code>__PLAYABLE_PARAMETERS__[key]</code> → <code>def</code>. <code>''</code> / <code>null</code> = không có.</p>
-    </section>
+    <section id="d-unity-image">
+      <h2><span class="n">2</span>Thay ảnh &amp; âm thanh</h2>
+      <h3>Thay hẳn ảnh / âm thanh gốc</h3>
+      <p class="muted">Script gắn vào GameObject <b>luôn bật</b> trong scene, gọi trong <code>Start()</code>:</p>
+<pre><code>public Image cat;
+public Sprite catSprite;
+public AudioClip bgm;
 
-    <section id="d-maint">
-      <h2><span class="n">9</span>Bảo trì tool</h2>
-      <ul>
-        <li>Bản này sinh từ <code>tools/preview-editor/index.html</code> (bản có server). Sửa logic chung (bootstrap, render field, export) thì <b>sửa cả hai</b>.</li>
-        <li>Thêm loại ô mới: nhánh trong <code>renderFields()</code> theo mẫu <code>renderBoolField</code> / <code>renderSpineField</code>, dùng <code>fieldTop(p)</code>, gọi <code>setValue(p.key, v, true)</code>; bổ sung <code>normalizeParam()</code> và <code>ParamType</code> trong <code>PlayableConfig.ts</code>.</li>
-        <li>Thêm loại <code>htmlOnly</code> mới: thêm vào <code>BUILTIN_PARAMS</code> + nhánh trong <code>patchHtml()</code> (chỉ khi dùng được cho mọi game).</li>
-        <li>Không sửa <code>index.html</code> cho riêng từng game — phần riêng nằm trong code game hoặc <code>preview.config.json</code>.</li>
-        <li>Thêm / xoá thông số trong game: cập nhật bảng thông số trong <code>tools/EDIT_PREVIEW.md</code>.</li>
-      </ul>
+void Start() {
+    if (cat != null &amp;&amp; catSprite != null) cat.sprite = catSprite;
+    PlayableConfig.ImageSource("catSprite", catSprite, new ParamMeta("Ảnh", "Con mèo"));
+    PlayableConfig.AudioSource("bgm", bgm, new ParamMeta("Âm thanh", "Nhạc nền"));
+}</code></pre>
+      <p class="muted">Mẫu đầy đủ: <code>unity/Playable/PlayableSourceExample.cs</code>.</p>
+      <h3>Đổi ảnh 1 object — không cần code</h3>
+      <p class="muted">Object có <code>Image</code> / <code>SpriteRenderer</code> / <code>Renderer</code> → <b>Add Component › PlayableImage</b> → điền:</p>
+<pre><code>paramKey : CTAIcon
+group    : UI
+label    : CTA Icon
+sizeMode : FitInside   // FitInside | Stretch | ImageSize
+maxKB    : 2048</code></pre>
+      <h3>Object ẩn lúc đầu</h3>
+      <p class="muted">Khai báo key trong <code>preview.config.json</code> giống Cocos (mục 2 phía trên).</p>
     </section>
   </div>
 
-  <footer>Edit Preview · tài liệu kỹ thuật đầy đủ: <code>tools/EDIT_PREVIEW.md</code></footer>
+  <footer>Edit Preview</footer>
 </div>
 
 <script>

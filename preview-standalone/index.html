@@ -162,6 +162,9 @@ const DEFAULT_CONFIG = {
   ],
 };
 const CONFIG_STORE = 'edit-preview-standalone-config';
+// Phiên bản PlayableConfig mới nhất (cocos/ + unity/). Game báo bản cũ hơn → log nhắc cập nhật.
+const PLAYABLE_LIB_VERSION = '1.0.0';
+const PLAYABLE_SETUP_CMD = 'npx github:Gaku20THCenturyboy/HtmlVariantsConfig';
 let CONFIG = { ...DEFAULT_CONFIG };
 
 // Thông số có sẵn cho mọi build Cocos (editor tự xử lý, không qua code game)
@@ -1373,8 +1376,24 @@ async function exportAll() {
 window.addEventListener('message', e => {
   if (e.source !== iframe.contentWindow || !e.data) return;
   if (e.data.type === 'redirect-notification') log('CTA clicked → ' + e.data.url);
-  else if (e.data.type === 'parameter-schema') mergeSchema(e.data.params, true);
+  else if (e.data.type === 'parameter-schema') { checkLibVersion(e.data); mergeSchema(e.data.params, true); }
 });
+
+// So sánh 'a.b.c': <0 nếu a cũ hơn b
+function cmpVersion(a, b) {
+  const pa = String(a).split('.').map(n => parseInt(n, 10) || 0), pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
+  return 0;
+}
+const warnedLib = new Set();
+function checkLibVersion(d) {
+  const v = d.version || '';
+  if (v && cmpVersion(v, PLAYABLE_LIB_VERSION) >= 0) return;
+  const id = (d.lib || '?') + '@' + v;
+  if (warnedLib.has(id)) return;
+  warnedLib.add(id);
+  log(`⚠ PlayableConfig${d.lib ? ' ' + d.lib : ''} ${v || '(bản cũ, chưa có số phiên bản)'} đã cũ — mới nhất ${PLAYABLE_LIB_VERSION}. Dev cập nhật: ${PLAYABLE_SETUP_CMD}`);
+}
 
 $('#reload').onclick = reload;
 // Đổi chế độ → reload để ảnh chuyển giữa thay thế (tắt) và gửi runtime (bật)

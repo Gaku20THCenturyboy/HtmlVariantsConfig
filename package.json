@@ -1,0 +1,21 @@
+{
+  "name": "playable-setup",
+  "version": "1.0.0",
+  "description": "Cài PlayableConfig (Edit Preview) vào project Cocos Creator hoặc Unity (Luna).",
+  "bin": {
+    "playable-setup": "bin/setup.js"
+  },
+  "files": [
+    "bin",
+    "cocos",
+    "unity"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig.git"
+  },
+  "license": "UNLICENSED"
+}

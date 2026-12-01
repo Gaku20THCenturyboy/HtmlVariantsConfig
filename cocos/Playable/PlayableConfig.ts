@@ -43,6 +43,9 @@ interface ListenerEntry {
 const w: any = (typeof window !== 'undefined') ? window : {};
 
 export class PlayableConfig {
+    /** Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool). */
+    public static readonly VERSION = '1.0.0';
+
     private static _listeners: ListenerEntry[] = [];
     private static _installed = false;
 
@@ -150,7 +153,7 @@ export class PlayableConfig {
             if (!w.parent || w.parent === w) return;
             const schema = this._schema();
             const params = Object.keys(schema).map(k => schema[k]);
-            w.parent.postMessage({ type: 'parameter-schema', params }, '*');
+            w.parent.postMessage({ type: 'parameter-schema', params, lib: 'cocos', version: PlayableConfig.VERSION }, '*');
         } catch (e) { }
     }
 

@@ -130,6 +130,8 @@
   .platform { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:700; padding:12px 16px; margin:8px 0 18px; border-radius:12px; background:var(--accent-soft); color:var(--accent); scroll-margin-top:80px; }
   .platform small { font-size:13px; font-weight:400; color:var(--muted); }
   .platform + section { margin-top:0; }
+  .folder-btn { display:inline-block; margin:4px 0 6px; padding:7px 14px; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; font-size:14px; text-decoration:none; }
+  .folder-btn:hover { opacity:.9; }
   footer { color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:14px; }
 </style>
 </head>
@@ -325,6 +327,7 @@
         <tr><td><code>⚠ …</code></td><td>Cảnh báo, thường kèm lý do và cách sửa.</td></tr>
         <tr><td><code>✓</code> / <code>✗</code></td><td>Export All: file thành công / lỗi.</td></tr>
         <tr><td><code>CTA clicked → …</code></td><td>Người chơi bấm tải game; link store là phần sau mũi tên.</td></tr>
+        <tr><td><code>⚠ PlayableConfig … đã cũ</code></td><td>Build dùng thư viện bản cũ. Vẫn chỉnh được, nhưng nên báo dev cập nhật.</td></tr>
       </table></div>
     </section>
 
@@ -358,8 +361,13 @@
 
     <section id="d-cocos-param">
       <h2><span class="n">1</span>Thêm thông số</h2>
-      <h3>Bước 1 — Copy thư viện</h3>
-      <p class="muted">Copy <code>cocos/Playable/</code> (kèm <code>.meta</code>) vào <code>assets/scripts/Playable/</code> của project.</p>
+      <h3>Bước 1 — Cài thư viện</h3>
+      <p class="muted">Chạy ở thư mục gốc project, tự copy vào <code>assets/scripts/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</p>
+<pre><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
+      <p class="muted">Kiểm tra có bản mới:</p>
+<pre><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
+      <p class="muted">Hoặc copy tay <code>cocos/Playable/</code> (kèm <code>.meta</code>) vào <code>assets/scripts/Playable/</code>:</p>
+      <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/cocos/Playable" target="_blank" rel="noopener">📁 cocos/Playable trên GitHub</a>
       <h3>Bước 2 — Import</h3>
       <p class="muted">Đầu file script cần dùng:</p>
 <pre><code>import { PlayableConfig } from '../Playable/PlayableConfig';</code></pre>
@@ -406,8 +414,13 @@ sizeMode : FitInside   // FitInside | Stretch | ImageSize</code></pre>
 
     <section id="d-unity-param">
       <h2><span class="n">1</span>Thêm thông số</h2>
-      <h3>Bước 1 — Copy thư viện</h3>
-      <p class="muted">Copy <code>unity/Playable/</code> (kèm <code>.meta</code>) vào <code>Assets/Scripts/Playable/</code> của project. Không cần <code>using</code>.</p>
+      <h3>Bước 1 — Cài thư viện</h3>
+      <p class="muted">Chạy ở thư mục gốc project, tự copy vào <code>Assets/Scripts/Playable/</code> (không cần <code>using</code>). Cập nhật cũng chạy lại lệnh này:</p>
+<pre><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
+      <p class="muted">Kiểm tra có bản mới:</p>
+<pre><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
+      <p class="muted">Hoặc copy tay <code>unity/Playable/</code> (kèm <code>.meta</code>) vào <code>Assets/Scripts/Playable/</code>:</p>
+      <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/unity/Playable" target="_blank" rel="noopener">📁 unity/Playable trên GitHub</a>
       <h3>Bước 2 — Khai báo + nghe thay đổi</h3>
       <p class="muted">Trong <code>Awake()</code>:</p>
 <pre><code>void Awake() {

@@ -48,6 +48,9 @@ public class ParamMeta
 
 public static class PlayableConfig
 {
+    /// <summary>Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool).</summary>
+    public const string VERSION = "1.0.0";
+
     class Listener { public string key; public Action<string> cb; public UnityEngine.Object target; }
 
     static readonly List<Listener> _listeners = new List<Listener>();
@@ -296,7 +299,7 @@ public static class PlayableConfig
         if (_installed) return;
         _installed = true;
 #if UNITY_LUNA
-        Bridge.Script.Eval(JS_RUNTIME);
+        Bridge.Script.Eval(JS_RUNTIME.Replace("__PC_VERSION__", VERSION));
         Action<string> cb = Emit;
         Bridge.Script.Write("window.__pcu.hook({0})", cb);
 #endif
@@ -361,7 +364,7 @@ public static class PlayableConfig
       if (!w.parent || w.parent === w) return;
       var s = schema(), a = [];
       for (var k in s) a.push(s[k]);
-      w.parent.postMessage({ type: 'parameter-schema', params: a }, '*');
+      w.parent.postMessage({ type: 'parameter-schema', params: a, lib: 'unity', version: '__PC_VERSION__' }, '*');
     } catch (e) { }
   }
   function flush() {

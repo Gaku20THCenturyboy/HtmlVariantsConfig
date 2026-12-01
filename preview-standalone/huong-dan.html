@@ -132,6 +132,11 @@
   .platform + section { margin-top:0; }
   .folder-btn { display:inline-block; margin:4px 0 6px; padding:7px 14px; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; font-size:14px; text-decoration:none; }
   .folder-btn:hover { opacity:.9; }
+  pre.cmd { display:flex; align-items:center; gap:10px; }
+  pre.cmd code { flex:1; min-width:0; }
+  .copy-btn { flex:none; font:inherit; font-size:12px; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--text); padding:3px 10px; border-radius:7px; }
+  .copy-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .copy-btn.ok { background:var(--accent); border-color:var(--accent); color:#fff; }
   footer { color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:14px; }
 </style>
 </head>
@@ -230,7 +235,7 @@
         <tr><td>🎨 Màu / chữ</td><td>Chọn màu hoặc gõ chữ.</td></tr>
         <tr><td>🖼 Ảnh</td><td>Kéo ảnh vào ô hoặc bấm <u>browse</u>. Có giới hạn dung lượng (ghi trong ô). Bấm <b>✕</b> để về ảnh gốc.</td></tr>
         <tr><td>🔊 Âm thanh</td><td>Kéo file vào ô. <b>Nên dùng MP3</b> và cùng định dạng với âm thanh gốc. <b>✕</b> để về gốc.</td></tr>
-        <tr><td>💃 Spine</td><td>Chọn <b>cùng lúc</b> 3 loại file: <code>.json</code> + <code>.atlas</code> (hoặc <code>.atlas.txt</code>) + ảnh <code>.png</code>. Chỉ nhận Spine dạng JSON, không nhận <code>.skel</code>. Dòng chữ nhỏ dưới ô ghi <b>♻ thay spine gốc</b> = spine mới thay hẳn spine cũ (file không nặng thêm); ghi <b>+ thêm vào</b> = cần dev hỗ trợ.</td></tr>
+        <tr><td>💃 Spine</td><td>Chọn <b>cùng lúc</b> 3 loại file: <code>.json</code> + <code>.atlas</code> (hoặc <code>.atlas.txt</code>) + ảnh <code>.png</code>. Chỉ nhận Spine dạng JSON, không nhận <code>.skel</code>. Dòng chữ nhỏ dưới ô ghi <b>♻ thay spine gốc</b> = spine mới thay hẳn spine cũ (file không nặng thêm); ghi <b>+ thêm vào</b> = spine mới được thêm vào file (nặng hơn), chỉ chạy nếu dev đã viết code nạp spine. Chỉ có ở build Cocos.</td></tr>
       </table></div>
       <h3>Nhãn trên ô</h3>
       <ul>
@@ -353,7 +358,7 @@
   <!-- ===================================================== DEVELOPER ===================================================== -->
   <div class="panel" id="p-dev" role="tabpanel" aria-labelledby="tab-dev" hidden>
     <div class="toc">
-      <a href="#d-cocos">🟦 Cocos</a><a href="#d-unity">⬛ Unity (Luna)</a>
+      <a href="#d-cocos">🟦 Cocos</a><a href="#d-cocos-spine">🟦 Cocos · Spine</a><a href="#d-unity">⬛ Unity (Luna)</a>
     </div>
 
     <!-- ---------------- COCOS ---------------- -->
@@ -363,9 +368,9 @@
       <h2><span class="n">1</span>Thêm thông số</h2>
       <h3>Bước 1 — Cài thư viện</h3>
       <p class="muted">Chạy ở thư mục gốc project, tự copy vào <code>assets/scripts/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</p>
-<pre><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
+<pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
       <p class="muted">Kiểm tra có bản mới:</p>
-<pre><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
+<pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
       <p class="muted">Hoặc copy tay <code>cocos/Playable/</code> (kèm <code>.meta</code>) vào <code>assets/scripts/Playable/</code>:</p>
       <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/cocos/Playable" target="_blank" rel="noopener">📁 cocos/Playable trên GitHub</a>
       <h3>Bước 2 — Import</h3>
@@ -409,6 +414,118 @@ sizeMode : FitInside   // FitInside | Stretch | ImageSize</code></pre>
 }</code></pre>
     </section>
 
+    <section id="d-cocos-spine">
+      <h2><span class="n">3</span>Thay Spine</h2>
+      <p class="muted">Mẫu theo <code>RenderMap.ts</code> (SpaceShooter). Editor gửi chuỗi JSON <code>{ name, json, atlas, textures: { tênPage: dataURL } }</code>, game tự dựng <code>sp.SkeletonData</code>.</p>
+
+      <h3>Bước 1 — Import + biến</h3>
+      <p class="muted">Đầu file và trong class của component quản lý spine:</p>
+<pre><code>import { _decorator, Component, sp, Texture2D, ImageAsset, assetManager } from 'cc';
+import { PlayableConfig } from '../Playable/PlayableConfig';
+
+@property(sp.Skeleton) skeleton: sp.Skeleton = null;
+
+private static spineSeq = 0;
+private origSkeleton: sp.SkeletonData = null;
+private origAnim = '';
+private customSkeleton: sp.SkeletonData = null;
+private customTextures: Texture2D[] = [];
+private customRaw = '';
+private customAnims: string[] = [];</code></pre>
+
+      <h3>Bước 2 — Khai báo</h3>
+      <p class="muted">Trong <code>onLoad()</code>:</p>
+<pre><code>onLoad() {
+    this.origSkeleton = this.skeleton.skeletonData;
+    this.origAnim = (this.skeleton as any).defaultAnimation || this.skeleton.animation || '';
+    PlayableConfig.declare('heroSpine', 'spine', '', { group: 'Spine', label: 'Spine hero', maxKB: 2048 });
+    PlayableConfig.declare('heroAnim', 'string', this.origAnim, { group: 'Spine', label: 'Animation hero' });
+    PlayableConfig.on('heroSpine', () =&gt; this.loadCustomSpine(() =&gt; this.applySpine()), this);
+    PlayableConfig.on('heroAnim', () =&gt; this.applySpine(), this);
+}
+
+onDestroy() {
+    PlayableConfig.off(this);
+    this.releaseCustomSpine();
+}</code></pre>
+
+      <h3>Bước 3 — Nạp spine mới</h3>
+      <p class="muted">Thêm vào class:</p>
+<pre><code>loadCustomSpine(done?: () =&gt; void) {
+    const raw = PlayableConfig.getString('heroSpine', '');
+    if (raw === this.customRaw) { done?.(); return; }
+    this.customRaw = raw;
+    if (!raw) { this.releaseCustomSpine(); done?.(); return; }
+
+    let data: { json: any, atlas: string, textures: { [name: string]: string } };
+    try {
+        data = JSON.parse(raw);
+        if (typeof data.json === 'string') data.json = JSON.parse(data.json);
+    } catch (e) { done?.(); return; }
+
+    const names = Object.keys(data.textures || {});
+    const texs: Texture2D[] = [];
+    let pending = names.length, failed = !pending;
+    const finish = () =&gt; {
+        if (failed || raw !== this.customRaw || !this.isValid) {
+            texs.forEach(t =&gt; t?.destroy()); done?.(); return;
+        }
+        const sd = new sp.SkeletonData();
+        (sd as any)._uuid = `PlayableSpine_${++MyComp.spineSeq}`; // MyComp = tên class; _uuid BẮT BUỘC duy nhất, gán trước skeletonJson
+        sd.name = (sd as any)._uuid;
+        sd.textures = texs;
+        sd.textureNames = names;
+        sd.atlasText = data.atlas;
+        sd.skeletonJson = data.json;
+        this.releaseCustomSpine();
+        this.customSkeleton = sd;
+        this.customTextures = texs;
+        this.customAnims = Object.keys(data.json.animations || {});
+        done?.();
+    };
+    if (!pending) { finish(); return; }
+    names.forEach((name, i) =&gt; {
+        const url = data.textures[name];
+        const ext = /^data:image\/jpe?g/i.test(url) ? '.jpg' : '.png';
+        assetManager.loadRemote&lt;ImageAsset&gt;(url, { ext }, (err, img) =&gt; {
+            if (err || !img) failed = true;
+            else { const t = new Texture2D(); t.image = img; texs[i] = t; }
+            if (--pending === 0) finish();
+        });
+    });
+}
+
+releaseCustomSpine() {
+    const sd = this.customSkeleton;
+    this.customSkeleton = null;
+    this.customAnims = [];
+    if (sd) { this.applySpine(); sd.destroy(); }  // trả về spine gốc trước khi huỷ
+    this.customTextures.forEach(t =&gt; t?.isValid &amp;&amp; t.destroy());
+    this.customTextures = [];
+}</code></pre>
+
+      <h3>Bước 4 — Áp spine + animation</h3>
+<pre><code>applySpine() {
+    const sk = this.skeleton;
+    if (!sk || !sk.isValid) return;
+    const want = PlayableConfig.getString('heroAnim', this.origAnim);
+    const anims = this.customSkeleton ? this.customAnims : null;
+    const anim = !anims ? want
+        : anims.indexOf(want) &gt;= 0 ? want
+        : anims.indexOf(this.origAnim) &gt;= 0 ? this.origAnim : (anims[0] || '');
+    sk.skeletonData = this.customSkeleton || this.origSkeleton;
+    if (anim) sk.setAnimation(0, anim, true);
+}</code></pre>
+      <p class="muted">Nhiều node cùng spine (vd quái clone từ node mẫu): áp lên node mẫu + duyệt mọi node đang sống, như <code>RenderMap.applySpineToAll()</code>.</p>
+
+      <h3>Bước 5 — Đợi nạp xong mới bắt đầu game</h3>
+      <p class="muted">Ở chỗ bắt đầu màn / spawn đợt đầu (vd <code>EnemyManager256.start</code>):</p>
+<pre><code>this.loadCustomSpine(() =&gt; {
+    this.applySpine();
+    this.startWave(0);
+});</code></pre>
+    </section>
+
     <!-- ---------------- UNITY ---------------- -->
     <div class="platform" id="d-unity"><span>⬛</span>Unity (Luna) <small>C#</small></div>
 
@@ -416,9 +533,9 @@ sizeMode : FitInside   // FitInside | Stretch | ImageSize</code></pre>
       <h2><span class="n">1</span>Thêm thông số</h2>
       <h3>Bước 1 — Cài thư viện</h3>
       <p class="muted">Chạy ở thư mục gốc project, tự copy vào <code>Assets/Scripts/Playable/</code> (không cần <code>using</code>). Cập nhật cũng chạy lại lệnh này:</p>
-<pre><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
+<pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
       <p class="muted">Kiểm tra có bản mới:</p>
-<pre><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
+<pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
       <p class="muted">Hoặc copy tay <code>unity/Playable/</code> (kèm <code>.meta</code>) vào <code>Assets/Scripts/Playable/</code>:</p>
       <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/unity/Playable" target="_blank" rel="noopener">📁 unity/Playable trên GitHub</a>
       <h3>Bước 2 — Khai báo + nghe thay đổi</h3>
@@ -467,6 +584,8 @@ sizeMode : FitInside   // FitInside | Stretch | ImageSize
 maxKB    : 2048</code></pre>
       <h3>Object ẩn lúc đầu</h3>
       <p class="muted">Khai báo key trong <code>preview.config.json</code> giống Cocos (mục 2 phía trên).</p>
+      <h3>Spine</h3>
+      <p class="muted">Unity chưa hỗ trợ thay Spine.</p>
     </section>
   </div>
 
@@ -513,6 +632,19 @@ maxKB    : 2048</code></pre>
       chips.forEach(function (x) { x.setAttribute('aria-pressed', String(x === c)); });
       cards.forEach(function (card) { card.hidden = r !== 'all' && card.getAttribute('data-role') !== r; });
     };
+  });
+
+  // Nút copy cho các lệnh npx
+  document.querySelectorAll('pre.cmd').forEach(function (pre) {
+    var btn = document.createElement('button');
+    btn.className = 'copy-btn'; btn.type = 'button'; btn.textContent = 'Copy';
+    btn.onclick = function () {
+      var text = pre.querySelector('code').textContent;
+      function done() { btn.textContent = '✓ Đã copy'; btn.classList.add('ok'); setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('ok'); }, 1500); }
+      function fallback() { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) { } t.remove(); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    };
+    pre.appendChild(btn);
   });
 
   // Sáng / tối

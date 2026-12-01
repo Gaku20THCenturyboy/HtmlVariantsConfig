@@ -13,9 +13,8 @@ const path = require('path');
 const https = require('https');
 
 const PKG_ROOT = path.join(__dirname, '..');
-const PKG = require(path.join(PKG_ROOT, 'package.json'));
 const CMD = 'npx github:Gaku20THCenturyboy/HtmlVariantsConfig';
-const LATEST_URL = 'https://raw.githubusercontent.com/Gaku20THCenturyboy/HtmlVariantsConfig/main/package.json';
+const RAW_BASE = 'https://raw.githubusercontent.com/Gaku20THCenturyboy/HtmlVariantsConfig/main/';
 
 const ENGINES = {
   cocos: { src: 'cocos/Playable', dest: 'assets/scripts/Playable', lib: 'PlayableConfig.ts', re: /VERSION\s*=\s*'([^']+)'/ },
@@ -42,13 +41,13 @@ function detect(dir) {
   }
 }
 
-function installedVersion(engine, root) {
-  const e = ENGINES[engine];
-  const f = path.join(root, e.dest, e.lib);
-  if (!fs.existsSync(f)) return null;
-  const m = fs.readFileSync(f, 'utf8').match(e.re);
+function readVersion(engine, file) {
+  if (!fs.existsSync(file)) return null;
+  const m = fs.readFileSync(file, 'utf8').match(ENGINES[engine].re);
   return m ? m[1] : '0.0.0';
 }
+const installedVersion = (engine, root) => readVersion(engine, path.join(root, ENGINES[engine].dest, ENGINES[engine].lib));
+const bundledVersion = engine => readVersion(engine, path.join(PKG_ROOT, ENGINES[engine].src, ENGINES[engine].lib));
 
 function cmpVersion(a, b) {
   const pa = String(a).split('.').map(n => parseInt(n, 10) || 0), pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
@@ -56,13 +55,15 @@ function cmpVersion(a, b) {
   return 0;
 }
 
-function fetchLatest() {
+// Phiên bản mới nhất của engine = VERSION trong PlayableConfig trên GitHub (mỗi engine có số riêng)
+function fetchLatest(engine) {
+  const e = ENGINES[engine];
   return new Promise(resolve => {
-    const req = https.get(LATEST_URL, { timeout: 5000 }, res => {
+    const req = https.get(RAW_BASE + e.src + '/' + e.lib, { timeout: 5000 }, res => {
       if (res.statusCode !== 200) { res.resume(); return resolve(null); }
       let body = '';
       res.on('data', c => body += c);
-      res.on('end', () => { try { resolve(JSON.parse(body).version || null); } catch (e) { resolve(null); } });
+      res.on('end', () => { const m = body.match(e.re); resolve(m ? m[1] : null); });
     });
     req.on('timeout', () => { req.destroy(); resolve(null); });
     req.on('error', () => resolve(null));
@@ -87,7 +88,7 @@ function install() {
   const old = installedVersion(engine, root);
 
   console.log(`${engine === 'cocos' ? 'Cocos Creator' : 'Unity (Luna)'} · ${root}`);
-  console.log(`PlayableConfig ${old ? old + ' → ' : ''}${PKG.version}${dryRun ? '  (dry-run, không ghi file)' : ''}`);
+  console.log(`PlayableConfig ${old ? old + ' → ' : ''}${bundledVersion(engine)}${dryRun ? '  (dry-run, không ghi file)' : ''}`);
   if (!dryRun) fs.mkdirSync(dest, { recursive: true });
   for (const name of fs.readdirSync(src)) {
     const to = path.join(dest, name);
@@ -105,7 +106,7 @@ async function check() {
     process.exit(1);
   }
   const cur = installedVersion(found.engine, found.root);
-  const latest = (await fetchLatest()) || PKG.version;
+  const latest = (await fetchLatest(found.engine)) || bundledVersion(found.engine);
   if (!cur) {
     console.log(`PlayableConfig chưa được cài. Cài: ${CMD}`);
     process.exit(1);

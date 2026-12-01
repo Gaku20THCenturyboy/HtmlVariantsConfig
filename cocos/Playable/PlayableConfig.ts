@@ -14,7 +14,7 @@
 
 type ParamListener = (key: string) => void;
 
-export type ParamType = 'int' | 'float' | 'bool' | 'string' | 'image' | 'color' | 'spine';
+export type ParamType = 'int' | 'float' | 'bool' | 'string' | 'image' | 'color' | 'spine' | 'model' | 'json';
 
 /** Metadata để Edit Preview tự render ô chỉnh. Tất cả đều tùy chọn. */
 export interface ParamMeta {
@@ -26,6 +26,8 @@ export interface ParamMeta {
     step?: number;
     hint?: string;
     maxKB?: number;
+    /** true: đổi giá trị thì editor reload game (cho key chỉ đọc lúc khởi động). model/json luôn reload. */
+    reload?: boolean;
 }
 
 interface SchemaEntry extends ParamMeta {
@@ -44,7 +46,7 @@ const w: any = (typeof window !== 'undefined') ? window : {};
 
 export class PlayableConfig {
     /** Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool). */
-    public static readonly VERSION = '1.0.0';
+    public static readonly VERSION = '1.1.0';
 
     private static _listeners: ListenerEntry[] = [];
     private static _installed = false;

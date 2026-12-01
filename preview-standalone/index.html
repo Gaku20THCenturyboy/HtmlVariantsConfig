@@ -162,8 +162,8 @@ const DEFAULT_CONFIG = {
   ],
 };
 const CONFIG_STORE = 'edit-preview-standalone-config';
-// Phiên bản PlayableConfig mới nhất (cocos/ + unity/). Game báo bản cũ hơn → log nhắc cập nhật.
-const PLAYABLE_LIB_VERSION = '1.0.0';
+// Phiên bản PlayableConfig mới nhất theo engine (khớp VERSION trong cocos/ + unity/). Game báo bản cũ hơn → log nhắc cập nhật.
+const PLAYABLE_LIB_VERSION = { cocos: '1.1.0', unity: '1.0.0' };
 const PLAYABLE_SETUP_CMD = 'npx github:Gaku20THCenturyboy/HtmlVariantsConfig';
 let CONFIG = { ...DEFAULT_CONFIG };
 
@@ -232,8 +232,8 @@ const runtimeVals = vals => Object.fromEntries(Object.entries(vals).filter(([k])
 // ===== Tự nhận diện thông số từ code game =====
 // Game (PlayableConfig.getX(key, def, meta) / declare()) gửi {type:'parameter-schema', params:[...]}.
 // Key đã có (builtin / config.params): config thắng, chỉ điền field còn thiếu. Key mới: thêm vào nhóm meta.group (mặc định 'Auto').
-const DEFAULT_ICONS = { UI: '🖼', Audio: '🔊', Player: '🚀', Enemy: '👾', Auto: '✨' };
-const META_FIELDS = ['label', 'type', 'min', 'max', 'step', 'hint', 'maxKB'];
+const DEFAULT_ICONS = { UI: '🖼', Audio: '🔊', Player: '🚀', Enemy: '👾', Level: '🧶', Auto: '✨' };
+const META_FIELDS = ['label', 'type', 'min', 'max', 'step', 'hint', 'maxKB', 'reload'];
 // Thông tin ảnh gốc (PlayableConfig.imageSource) — game luôn là nguồn đúng → ghi đè cả khi key có trong config/cache
 const REPLACE_FIELDS = ['replaceUuid', 'replaceRect', 'replaceRotated', 'replaceFit', 'replaceConflict'];
 let seenKeys = new Set();     // key game đã báo trong lần load hiện tại
@@ -284,7 +284,10 @@ function normalizeParam(r) {
       p.maxKB = r.maxKB || 2048;
       if (r.spineSrc && typeof r.spineSrc === 'object') p.spineSrc = r.spineSrc; // PlayableConfig.spineSource
     }
+    if (p.type === 'model') p.maxKB = r.maxKB || 8192;
   }
+  // model/json: game chỉ đọc lúc khởi động -> đổi là reload iframe
+  if (r.reload || p.type === 'model' || p.type === 'json') p.reload = true;
   return p;
 }
 
@@ -362,7 +365,7 @@ const replaceableAudio = p => p && p.type === 'audio' && (UUID_RE.test(p.replace
 // Spine: game báo spine gốc (spineSrc) → thay thẳng SkeletonData + ảnh page, luôn thay (cả preview), đổi là reload
 const replaceableSpine = p => !!p && p.type === 'spine' && !!p.spineSrc && Array.isArray(p.spineSrc.pageUuids)
   && p.spineSrc.pageUuids.length > 0 && !p.replaceConflict;
-const needsReload = p => !!p && (p.htmlOnly || p.type === 'audio' || replaceableSpine(p));
+const needsReload = p => !!p && (p.htmlOnly || p.type === 'audio' || p.reload || replaceableSpine(p));
 const mimeOf = url => { const m = /^data:([^;,]+)/i.exec(url || ''); return m ? m[1].toLowerCase().replace('audio/mp3', 'audio/mpeg') : ''; };
 const composeCache = new Map(); // uuid -> { sig, out }
 
@@ -1031,6 +1034,8 @@ function renderFields() {
     if (p.type === 'image') { list.appendChild(renderImageField(p)); return; }
     if (p.type === 'audio') { list.appendChild(renderAudioField(p)); return; }
     if (p.type === 'spine') { list.appendChild(renderSpineField(p)); return; }
+    if (p.type === 'model') { list.appendChild(renderModelField(p)); return; }
+    if (p.type === 'json') { list.appendChild(renderJsonField(p)); return; }
     if (p.type === 'bool') { list.appendChild(renderBoolField(p)); return; }
     // Chỉ int/float mới là thanh kéo; type lạ (chưa hỗ trợ) → ô text để không bị ép thành số
     if (p.type !== 'int' && p.type !== 'float') { list.appendChild(renderTextField(p)); return; }
@@ -1224,11 +1229,192 @@ function renderSpineField(p) {
   return el;
 }
 
+// ===== Model 3D: nhận .fbx hoặc .glb. Giá trị = data URL GLB (game tự dựng mesh lúc chạy) =====
+// FBX được convert sang GLB NGAY TRONG EDITOR bằng three.js (FBXLoader + GLTFExporter) — thư viện chỉ tải ở editor,
+// không vào build game. Bỏ material/texture của FBX (game dùng material của DataTexture), chỉ giữ hình + UV + tên object.
+const THREE_VER = '0.160.0';
+const THREE_CDN = `https://cdn.jsdelivr.net/npm/three@${THREE_VER}`;
+let threeLibs = null;
+function loadThree() {
+  return threeLibs ||= Promise.all([
+    import(`${THREE_CDN}/examples/jsm/loaders/FBXLoader.js/+esm`),
+    import(`${THREE_CDN}/examples/jsm/exporters/GLTFExporter.js/+esm`),
+    import(`${THREE_CDN}/examples/jsm/utils/BufferGeometryUtils.js/+esm`),
+  ]).then(([f, g, u]) => ({ FBXLoader: f.FBXLoader, GLTFExporter: g.GLTFExporter, mergeVertices: u.mergeVertices }))
+    .catch(e => { threeLibs = null; throw new Error('Không tải được three.js: ' + e.message); });
+}
+
+async function fbxToGlb(buffer) {
+  const { FBXLoader, GLTFExporter, mergeVertices } = await loadThree();
+  const root = new FBXLoader().parse(buffer, '');
+  const drop = [], names = [];
+  let nested = 0;
+  const insideMesh = o => { for (let p = o.parent; p; p = p.parent) if (p.isMesh) return true; return false; };
+  root.traverse(o => {
+    if (o.isLight || o.isCamera) { drop.push(o); return; }
+    if (!o.isMesh) return;
+    // Mesh lồng trong mesh khác (vd "Piece_Clone_*" xuất từ Unity) = piece con dựng sẵn -> bỏ, game tự sinh
+    if (insideMesh(o)) { if (o.parent.isMesh && !insideMesh(o.parent)) drop.push(o); nested++; return; }
+    names.push(o.name);
+    // 1 material/mesh -> 1 primitive; xoá texture để GLB nhẹ và không lỗi ảnh thiếu
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) for (const k in m) if (m[k] && m[k].isTexture) m[k] = null;
+    o.material = mats[0];
+    // FBXLoader trả mesh không index (mỗi góc polygon 1 đỉnh) -> gộp đỉnh trùng, chỉ giữ position/normal/uv.
+    // Rubik PA107: 62k đỉnh / 2 MB -> 16k đỉnh / 0,7 MB
+    for (const k of Object.keys(o.geometry.attributes)) if (!['position', 'normal', 'uv'].includes(k)) o.geometry.deleteAttribute(k);
+    o.geometry.clearGroups();
+    o.geometry = mergeVertices(o.geometry, 1e-5);
+  });
+  drop.forEach(o => o.parent && o.parent.remove(o));
+  if (nested) log(`  Bỏ ${nested} mesh con lồng trong piece (game tự sinh piece con lúc chạy)`);
+  root.animations = [];
+  const glb = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: false, animations: [] });
+  return { glb, names };
+}
+
+// Đọc tên mesh trong GLB (để đối chiếu với J_piece_list)
+function glbMeshNames(buffer) {
+  const dv = new DataView(buffer);
+  if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('Không phải file GLB');
+  const len = dv.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, len)));
+  if ((json.extensionsRequired || []).length) throw new Error('GLB dùng extension chưa hỗ trợ: ' + json.extensionsRequired.join(', ') + ' (export lại không nén Draco/meshopt)');
+  // Giống game: chỉ lấy mesh cấp trên cùng (mesh nằm trong mesh khác bị bỏ qua)
+  const nodes = json.nodes || [], names = [];
+  const visit = i => {
+    const n = nodes[i];
+    if (n.mesh !== undefined) { names.push(n.name || `mesh_${i}`); return; }
+    (n.children || []).forEach(visit);
+  };
+  const scene = json.scenes ? json.scenes[json.scene || 0] : null;
+  (scene ? scene.nodes : nodes.map((_, i) => i)).forEach(visit);
+  return names;
+}
+
+const bufToDataUrl = (buf, mime) => new Promise(ok => {
+  const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(new Blob([buf], { type: mime }));
+});
+
+let lastModelNames = null; // tên mesh của model vừa upload (để kiểm tra lại khi upload J_piece_list sau)
+
+// So tên mesh với namepiece trong J_piece_list đang chọn (nếu có)
+function checkPieceNames(names) {
+  let items = null;
+  try { items = values.levelPieceJson ? JSON.parse(values.levelPieceJson).items : null; } catch (e) { }
+  if (!items) return log('  (chưa upload J_piece_list — game sẽ dùng JSON gốc của build)');
+  const set = new Set(names);
+  const miss = items.map(i => i.namepiece).filter(n => !set.has(n));
+  if (!miss.length) log(`  ✓ Khớp đủ ${items.length} piece với J_piece_list`);
+  else if (names.length === items.length) log(`  ⚠ Tên mesh khác J_piece_list nhưng cùng ${items.length} piece → game sẽ tự ghép theo thứ tự tên (vd cube→cube_1, cube_1→cube_2...)`);
+  else log(`  ⚠ J_piece_list có ${miss.length} piece không có trong model (model ${names.length} mesh, JSON ${items.length} piece): ${miss.slice(0, 10).join(', ')}${miss.length > 10 ? '…' : ''} → game sẽ giữ level gốc`);
+}
+
+function renderModelField(p) {
+  const el = document.createElement('div'); el.className = 'field';
+  el.innerHTML = `${fieldTop(p)}
+    <label class="drop"><input type="file" accept=".fbx,.glb" hidden>
+      <span class="ph">⬆<br>Drop model here or <u>browse</u><br><small>.fbx (tự convert sang GLB) hoặc .glb · Max ${(p.maxKB / 1024).toFixed(0)} MB sau convert</small></span>
+      <span class="sum" style="display:none"></span></label>
+    <div class="row img-actions"><small class="info"></small><span style="flex:1"></span><button type="button" class="icon clear" title="Về model gốc">✕</button></div>`;
+  const drop = el.querySelector('.drop'), file = el.querySelector('input');
+  const ph = el.querySelector('.ph'), sum = el.querySelector('.sum');
+  const info = el.querySelector('.info'), changed = el.querySelector('.changed');
+  const sync = () => {
+    const v = values[p.key];
+    ph.style.display = v ? 'none' : ''; sum.style.display = v ? '' : 'none';
+    if (v) sum.innerHTML = `<b>${esc(p._fileName || 'model.glb')}</b><br><small>${esc(p._summary || '')}</small>`;
+    info.textContent = v ? `GLB ${(v.length * 0.75 / 1024).toFixed(0)} KB` : (p.hint ? 'Model gốc · ' + p.hint : 'Model gốc');
+    info.title = p.hint || '';
+    changed.textContent = v ? '● đã chỉnh' : '';
+  };
+  const readFile = async f => {
+    if (!f) return;
+    const isFbx = /\.fbx$/i.test(f.name), isGlb = /\.glb$/i.test(f.name);
+    if (!isFbx && !isGlb) return log('Model phải là .fbx hoặc .glb (.gltf rời chưa hỗ trợ)');
+    try {
+      let buf = await f.arrayBuffer(), names;
+      if (isFbx) {
+        log(`Convert ${f.name} (${(f.size / 1024).toFixed(0)} KB) → GLB...`);
+        ({ glb: buf, names } = await fbxToGlb(buf));
+      }
+      names = glbMeshNames(buf);
+      if (!names.length) return log(`${f.name}: không có mesh nào`);
+      if (buf.byteLength > p.maxKB * 1024) return log(`Model quá lớn (${(buf.byteLength / 1024).toFixed(0)} KB > ${p.maxKB} KB)`);
+      log(`${f.name}: ${names.length} mesh, GLB ${(buf.byteLength / 1024).toFixed(0)} KB (~${(buf.byteLength * 1.37 / 1024).toFixed(0)} KB khi nhúng vào HTML)`);
+      log(`  Tên mesh: ${names.join(', ')}`);
+      lastModelNames = names;
+      checkPieceNames(names);
+      p._fileName = f.name;
+      p._summary = `${names.length} mesh: ${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''}`;
+      setValue(p.key, await bufToDataUrl(buf, 'model/gltf-binary'), true); sync();
+    } catch (e) { log(`Đọc model lỗi: ${e.message}`); console.error(e); }
+  };
+  file.addEventListener('change', () => readFile(file.files[0]));
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); endDrag(); drop.classList.remove('over'); readFile(e.dataTransfer.files[0]); });
+  el.querySelector('.clear').onclick = () => { file.value = ''; setValue(p.key, '', true); sync(); };
+  sync();
+  return el;
+}
+
+// ===== JSON level (J_piece_list / J_colors_finish): chọn file hoặc dán text. Giá trị = chuỗi JSON =====
+function renderJsonField(p) {
+  const el = document.createElement('div'); el.className = 'field';
+  el.innerHTML = `${fieldTop(p)}
+    <label class="drop" style="min-height:70px"><input type="file" accept=".json,application/json" hidden>
+      <span class="ph">⬆<br>Drop .json here or <u>browse</u></span><span class="sum" style="display:none"></span></label>
+    <div class="row img-actions"><small class="info"></small><span style="flex:1"></span><button type="button" class="icon clear" title="Về JSON gốc">✕</button></div>`;
+  const drop = el.querySelector('.drop'), file = el.querySelector('input');
+  const ph = el.querySelector('.ph'), sum = el.querySelector('.sum');
+  const info = el.querySelector('.info'), changed = el.querySelector('.changed');
+  const describe = o => {
+    const items = o.items || [];
+    if (items.length && typeof items[0] === 'object') {
+      const n = items.reduce((s, i) => s + 1 + (i.texturePieceChildrentList || []).length, 0);
+      return `${items.length} piece · ${n} sợi`;
+    }
+    return `${items.length} box màu`;
+  };
+  const sync = () => {
+    const v = values[p.key];
+    let o = null; try { o = v ? JSON.parse(v) : null; } catch (e) { }
+    ph.style.display = o ? 'none' : ''; sum.style.display = o ? '' : 'none';
+    if (o) sum.innerHTML = `<b>${esc(p._fileName || 'json')}</b><br><small>${esc(describe(o))}</small>`;
+    info.textContent = v ? `${(v.length / 1024).toFixed(1)} KB` : 'JSON gốc của build';
+    changed.textContent = v ? '● đã chỉnh' : '';
+  };
+  const readFile = async f => {
+    if (!f) return;
+    try {
+      const text = await f.text();
+      const o = JSON.parse(text);
+      if (!o || !Array.isArray(o.items)) return log(`${f.name}: thiếu mảng "items"`);
+      p._fileName = f.name;
+      log(`${f.name}: ${describe(o)}`);
+      setValue(p.key, JSON.stringify(o), true); sync();
+      if (p.key === 'levelPieceJson' && values.levelModel && lastModelNames) checkPieceNames(lastModelNames);
+    } catch (e) { log(`${f.name}: JSON lỗi — ${e.message}`); }
+  };
+  file.addEventListener('change', () => readFile(file.files[0]));
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); endDrag(); drop.classList.remove('over'); readFile(e.dataTransfer.files[0]); });
+  el.querySelector('.clear').onclick = () => { file.value = ''; setValue(p.key, '', true); sync(); };
+  sync();
+  return el;
+}
+
+// Reload gộp: kéo slider liên tục chỉ reload 1 lần sau khi dừng tay
+let reloadTimer = null;
+function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(reload, 400); }
+
 function setValue(key, v, recordUndo) {
   if (values[key] === v) return;
   if (recordUndo) { undoStack.push({ ...values }); redoStack.length = 0; }
   values[key] = v;
-  if ($('#live').checked && !needsReload(PARAM[key])) sendParam(key, v); else reload();
+  if ($('#live').checked && !needsReload(PARAM[key])) sendParam(key, v); else scheduleReload();
 }
 
 function applyAll(newValues) {
@@ -1388,11 +1574,12 @@ function cmpVersion(a, b) {
 const warnedLib = new Set();
 function checkLibVersion(d) {
   const v = d.version || '';
-  if (v && cmpVersion(v, PLAYABLE_LIB_VERSION) >= 0) return;
+  const latest = PLAYABLE_LIB_VERSION[d.lib] || PLAYABLE_LIB_VERSION.cocos;
+  if (v && cmpVersion(v, latest) >= 0) return;
   const id = (d.lib || '?') + '@' + v;
   if (warnedLib.has(id)) return;
   warnedLib.add(id);
-  log(`⚠ PlayableConfig${d.lib ? ' ' + d.lib : ''} ${v || '(bản cũ, chưa có số phiên bản)'} đã cũ — mới nhất ${PLAYABLE_LIB_VERSION}. Dev cập nhật: ${PLAYABLE_SETUP_CMD}`);
+  log(`⚠ PlayableConfig${d.lib ? ' ' + d.lib : ''} ${v || '(bản cũ, chưa có số phiên bản)'} đã cũ — mới nhất ${latest}. Dev cập nhật: ${PLAYABLE_SETUP_CMD}`);
 }
 
 $('#reload').onclick = reload;
@@ -1436,6 +1623,8 @@ function setupConfig(cfg) {
 async function useConfigFile(file) {
   try {
     const cfg = JSON.parse(await file.text());
+    // JSON level (J_piece_list / J_colors_finish) có mảng "items" -> không phải config
+    if (cfg && Array.isArray(cfg.items)) return log(`${file.name} là JSON level, không phải config → kéo vào ô JSON tương ứng ở nhóm Level`);
     try { localStorage.setItem(CONFIG_STORE, JSON.stringify(cfg)); } catch (e) { }
     setupConfig(cfg);
     log(`Đã nạp config ${file.name} (${CONFIG.title || ''}) — sẽ được nhớ cho lần mở sau`);

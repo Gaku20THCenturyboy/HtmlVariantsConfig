@@ -137,6 +137,10 @@
   .copy-btn { flex:none; font:inherit; font-size:12px; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--text); padding:3px 10px; border-radius:7px; }
   .copy-btn:hover { border-color:var(--accent); color:var(--accent); }
   .copy-btn.ok { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .can-table td:nth-child(2), .can-table td:nth-child(3), .can-table th:nth-child(2), .can-table th:nth-child(3) { text-align:center; white-space:nowrap; }
+  .can-table .y { color:var(--green-text); font-weight:700; }
+  .can-table .n { color:var(--muted); }
+  section.can { margin:6px 0 4px; }
   footer { color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:14px; }
 </style>
 </head>
@@ -149,6 +153,21 @@
       <p>Tool chỉnh thông số playable (ảnh, âm thanh, chỉ số gameplay), xem trước ngay và xuất file cho mọi network. File tool: <code>index.html</code> trong cùng thư mục.</p>
     </div>
   </header>
+
+  <section class="can" id="thay-duoc-gi">
+    <h2><span class="n">✓</span>Thay được gì</h2>
+    <div class="tbl"><table class="can-table">
+      <tr><th>Thứ thay được</th><th>Cocos</th><th>Unity (Luna)</th><th>Ghi chú</th></tr>
+      <tr><td>🔢 Thông số gameplay (số, bật/tắt, màu, chữ)</td><td class="y">✓</td><td class="y">✓</td><td>Dev khai báo key trong code</td></tr>
+      <tr><td>🖼 Ảnh UI (icon, CTA, logo…)</td><td class="y">✓</td><td class="y">✓</td><td>Dev gắn <code>PlayableImage</code> vào node</td></tr>
+      <tr><td>🗂 Mọi ảnh trong build</td><td class="n">—</td><td class="y">✓</td><td>Unity: tự liệt kê ở nhóm <b>Ảnh build</b></td></tr>
+      <tr><td>⏳ Logo màn tải (preloader / splash)</td><td class="y">✓</td><td class="y">✓</td><td>Có sẵn, không cần dev (Cocos: logo splash phải là custom)</td></tr>
+      <tr><td>🔊 Âm thanh</td><td class="n">chỉ âm lượng</td><td class="y">✓</td><td>Unity: tự liệt kê ở nhóm <b>Âm thanh build</b></td></tr>
+      <tr><td>💃 Spine</td><td class="y">✓</td><td class="n">✗</td><td>Dev viết code nạp spine (mẫu: SpaceShooter)</td></tr>
+      <tr><td>🧊 Model 3D (.fbx / .glb)</td><td class="y">✓</td><td class="n">✗</td><td>Dev viết code dựng model (mẫu: ThreadJam)</td></tr>
+      <tr><td>🧶 Map level (file .json)</td><td class="y">✓</td><td class="n">✗</td><td>Dev cho game đọc JSON từ tool (mẫu: ThreadJam)</td></tr>
+    </table></div>
+  </section>
 
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-user" aria-controls="p-user" aria-selected="true">🎨 Non-Dev <small>UA · Art · GD · QA</small></button>
@@ -235,6 +254,8 @@
         <tr><td>🎨 Màu / chữ</td><td>Chọn màu hoặc gõ chữ.</td></tr>
         <tr><td>🖼 Ảnh</td><td>Kéo ảnh vào ô hoặc bấm <u>browse</u>. Có giới hạn dung lượng (ghi trong ô). Bấm <b>✕</b> để về ảnh gốc.</td></tr>
         <tr><td>🔊 Âm thanh</td><td>Kéo file vào ô. <b>Nên dùng MP3</b> và cùng định dạng với âm thanh gốc. <b>✕</b> để về gốc.</td></tr>
+        <tr><td>🧊 Model 3D</td><td>Kéo file <code>.fbx</code> hoặc <code>.glb</code> vào ô. <code>.fbx</code> được tool tự chuyển sang GLB (<b>cần internet</b>). Đổi là game chạy lại. Log ghi số mesh và tên mesh; tên phải khớp với file JSON level (khác tên nhưng cùng số lượng thì game tự ghép theo thứ tự). Dữ liệu sai → game giữ level gốc. Chỉnh <b>Scale / Lệch vị trí / Góc xoay / Zoom</b> trong cùng nhóm cho vừa khung.</td></tr>
+        <tr><td>📄 JSON level</td><td>Kéo file <code>.json</code> (vd <code>J_piece_list.json</code>, <code>J_colors_finish.json</code>) vào đúng ô. Đổi là game chạy lại. Có thể thay riêng JSON, riêng model, hoặc cả hai.</td></tr>
         <tr><td>💃 Spine</td><td>Chọn <b>cùng lúc</b> 3 loại file: <code>.json</code> + <code>.atlas</code> (hoặc <code>.atlas.txt</code>) + ảnh <code>.png</code>. Chỉ nhận Spine dạng JSON, không nhận <code>.skel</code>. Dòng chữ nhỏ dưới ô ghi <b>♻ thay spine gốc</b> = spine mới thay hẳn spine cũ (file không nặng thêm); ghi <b>+ thêm vào</b> = spine mới được thêm vào file (nặng hơn), chỉ chạy nếu dev đã viết code nạp spine. Chỉ có ở build Cocos.</td></tr>
       </table></div>
       <h3>Nhãn trên ô</h3>
@@ -352,13 +373,19 @@
         <p>Kéo <code>preview.config.json</code> của game khác vào là thay. Không có config thì tool dùng mặc định, vẫn chạy được.</p></details>
       <details><summary>Kéo thả không ăn</summary>
         <p>Dùng nút 📂 / 📁 thay thế. Dùng Chrome / Edge bản mới.</p></details>
+      <details><summary>Thay model xong game vẫn hiện model cũ</summary>
+        <p>Dữ liệu không khớp nên game giữ level gốc: tên mesh khác tên trong JSON level, hoặc dùng màu game chưa có. Gửi dev nội dung log. "Không tải được three.js" → cần internet để chuyển <code>.fbx</code>, hoặc dùng file <code>.glb</code>.</p></details>
+      <details><summary>Model mới lệch / quá to / quá nhỏ / sai hướng</summary>
+        <p>Chỉnh Scale model, Lệch vị trí X/Y/Z, Góc xoay X/Y/Z, Zoom trong nhóm Level. Sợi chạy sai hướng → đổi Trục fade.</p></details>
+      <details><summary>File export quá nặng sau khi thay model</summary>
+        <p>Model mới được nhúng thêm vào file (model gốc vẫn còn). Giảm số đỉnh của model hoặc dùng <code>.glb</code> nhẹ hơn.</p></details>
     </section>
   </div>
 
   <!-- ===================================================== DEVELOPER ===================================================== -->
   <div class="panel" id="p-dev" role="tabpanel" aria-labelledby="tab-dev" hidden>
     <div class="toc">
-      <a href="#d-cocos">🟦 Cocos</a><a href="#d-cocos-spine">🟦 Cocos · Spine</a><a href="#d-unity">⬛ Unity (Luna)</a>
+      <a href="#d-cocos">🟦 Cocos</a><a href="#d-cocos-spine">🟦 Cocos · Spine</a><a href="#d-cocos-model">🟦 Cocos · Model 3D</a><a href="#d-unity">⬛ Unity (Luna)</a>
     </div>
 
     <!-- ---------------- COCOS ---------------- -->
@@ -526,6 +553,52 @@ releaseCustomSpine() {
 });</code></pre>
     </section>
 
+    <section id="d-cocos-model">
+      <h2><span class="n">4</span>Thay model 3D + map level (JSON)</h2>
+      <p class="muted">Mẫu: ThreadJam <code>assets/scripts/RuntimeLevelModel.ts</code>. Tool gửi model dạng data URL GLB (đã tự chuyển từ .fbx), JSON dạng chuỗi.</p>
+
+      <h3>Bước 1 — Khai báo + đọc</h3>
+      <p class="muted">Trong hàm chạy <b>đồng bộ, trước khi dựng level</b> (vd <code>RuntimeLevelModel.prepare()</code>):</p>
+<pre><code>PlayableConfig.declare('levelModel', 'model', '', { group: 'Level', label: 'Model (.fbx / .glb)', maxKB: 8192 });
+PlayableConfig.declare('levelPieceJson', 'json', '', { group: 'Level', label: 'J_piece_list.json' });
+
+const modelUrl = PlayableConfig.getString('levelModel', '');     // '' = model gốc trong scene
+const pieceStr = PlayableConfig.getString('levelPieceJson', ''); // '' = JSON gốc</code></pre>
+
+      <h3>Bước 2 — Gọi trước khi dựng level</h3>
+      <p class="muted">Trong <code>GameManager</code>:</p>
+<pre><code>RuntimeLevelModel.prepare();
+LevelController.instance.Init();</code></pre>
+
+      <h3>Bước 3 — Game đọc JSON mới</h3>
+      <p class="muted">Ở chỗ đang đọc <code>JsonAsset</code> (vd <code>LevelController</code>):</p>
+<pre><code>const obj = RuntimeLevelModel.pieceData ?? this.dataPieceJson.json;</code></pre>
+
+      <h3>Bước 4 — Dựng model từ GLB</h3>
+      <p class="muted">Copy <code>parseGlb</code>, <code>dataUrlToBuffer</code>, <code>createPieceMesh</code> từ <code>RuntimeLevelModel.ts</code>. Mỗi mesh = clone piece mẫu trong scene rồi thay mesh:</p>
+<pre><code>const nodes = parseGlb(dataUrlToBuffer(modelUrl)); // [{ name, world, positions, normals, uvs, indices }]
+const q = new Quat(), t = new Vec3(), sc = new Vec3();
+for (const n of nodes) {
+    const node = instantiate(template);              // giữ material, collider, script của piece gốc
+    const mesh = createPieceMesh(n);
+    node.getComponent(MeshRenderer).mesh = mesh;
+    const mc = node.getComponent(MeshCollider);
+    if (mc) mc.mesh = mesh;
+    node.name = n.name;
+    Mat4.toRTS(n.world, q, t, sc);
+    node.setRTS(q, t, sc);
+    newRoot.addChild(node);
+}
+oldRoot.destroy();</code></pre>
+
+      <h3>Bước 5 — Thông số đặt model</h3>
+      <p class="muted">Chỉnh được khi đang chơi → <code>on()</code>; chỉ đọc lúc khởi động → <code>reload: true</code>:</p>
+<pre><code>PlayableConfig.declare('modelScale', 'float', 1, { group: 'Level', label: 'Scale model', min: 0.1, max: 5, step: 0.01 });
+PlayableConfig.on('modelScale', () =&gt; this.applyTransform(), RuntimeLevelModel);
+
+PlayableConfig.declare('fadeAxis', 'int', 2, { group: 'Level', label: 'Trục fade', min: 0, max: 2, step: 1, reload: true });</code></pre>
+    </section>
+
     <!-- ---------------- UNITY ---------------- -->
     <div class="platform" id="d-unity"><span>⬛</span>Unity (Luna) <small>C#</small></div>
 
@@ -584,8 +657,8 @@ sizeMode : FitInside   // FitInside | Stretch | ImageSize
 maxKB    : 2048</code></pre>
       <h3>Object ẩn lúc đầu</h3>
       <p class="muted">Khai báo key trong <code>preview.config.json</code> giống Cocos (mục 2 phía trên).</p>
-      <h3>Spine</h3>
-      <p class="muted">Unity chưa hỗ trợ thay Spine.</p>
+      <h3>Spine, model 3D, map level</h3>
+      <p class="muted">Unity chưa hỗ trợ.</p>
     </section>
   </div>
 

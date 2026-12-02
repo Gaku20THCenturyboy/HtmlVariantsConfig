@@ -431,14 +431,16 @@
       <section id="d-cocos-setup">
         <h2><span class="n">0</span>Cài đặt</h2>
         <ol class="steps">
-          <li><b>Cài thư viện</b><span class="muted">Chạy ở thư mục gốc project, tự copy vào <code>assets/scripts/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</span>
-<pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
+          <li><b>Cài thư viện</b><span class="muted">Chạy ở thư mục gốc project, tự copy vào <code>assets/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</span>
+<pre class="cmd"><code>npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
+            <span class="muted">Cần giữ <code>--allow-git=all</code>: npm bản mới chặn cài package từ GitHub nếu thiếu cờ này.</span><br>
             <span class="muted">Kiểm tra có bản mới:</span>
-<pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
-            <span class="muted">Hoặc copy tay <code>cocos/Playable/</code> (kèm <code>.meta</code>) vào <code>assets/scripts/Playable/</code>:</span><br>
+<pre class="cmd"><code>npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
+            <span class="muted">Hoặc copy tay <code>cocos/Playable/</code> (kèm <code>.meta</code>) vào <code>assets/Playable/</code>:</span><br>
             <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/cocos/Playable" target="_blank" rel="noopener">📁 cocos/Playable trên GitHub</a></li>
-          <li><b>Import</b><span class="muted">Đầu mỗi file script cần dùng:</span>
-<pre><code>import { PlayableConfig } from '../Playable/PlayableConfig';</code></pre></li>
+          <li><b>Import</b><span class="muted">Đầu mỗi file script cần dùng. Đường dẫn <code>db://</code> giống nhau ở mọi file, không phụ thuộc file nằm ở thư mục nào:</span>
+<pre><code>import { PlayableConfig } from 'db://assets/Playable/PlayableConfig';</code></pre>
+            <div class="note warn"><b>Nâng cấp từ bản cũ ở <code>assets/scripts/Playable</code>:</b> chạy lại lệnh cài là tự chuyển sang <code>assets/Playable</code> (giữ <code>.meta</code>, component đã gắn không mất). Sau đó tìm-thay import cũ <code>'../Playable/PlayableConfig'</code> → <code>'db://assets/Playable/PlayableConfig'</code>.</div></li>
         </ol>
       </section>
 
@@ -723,7 +725,7 @@ onLoad() {
         <ol class="steps">
           <li><b>Import + biến</b><span class="muted">Đầu file và trong class của component quản lý spine:</span>
 <pre><code>import { _decorator, Component, sp, Texture2D, ImageAsset, assetManager } from 'cc';
-import { PlayableConfig } from '../Playable/PlayableConfig';
+import { PlayableConfig } from 'db://assets/Playable/PlayableConfig';
 
 @property(sp.Skeleton) skeleton: sp.Skeleton = null;
 
@@ -896,13 +898,15 @@ PlayableConfig.declare('fadeAxis', 'int', 2, { group: 'Level', label: 'Trục fa
       <section id="d-unity-setup">
         <h2><span class="n">0</span>Cài đặt</h2>
         <ol class="steps">
-          <li><b>Cài thư viện</b><span class="muted">Chạy ở thư mục gốc project, tự copy vào <code>Assets/Scripts/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</span>
-<pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
+          <li><b>Cài thư viện</b><span class="muted">Chạy ở thư mục gốc project, tự copy vào <code>Assets/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</span>
+<pre class="cmd"><code>npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
+            <span class="muted">Cần giữ <code>--allow-git=all</code>: npm bản mới chặn cài package từ GitHub nếu thiếu cờ này.</span><br>
             <span class="muted">Kiểm tra có bản mới:</span>
-<pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
-            <span class="muted">Hoặc copy tay <code>unity/Playable/</code> (kèm <code>.meta</code>) vào <code>Assets/Scripts/Playable/</code>:</span><br>
+<pre class="cmd"><code>npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
+            <span class="muted">Hoặc copy tay <code>unity/Playable/</code> (kèm <code>.meta</code>) vào <code>Assets/Playable/</code>:</span><br>
             <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/unity/Playable" target="_blank" rel="noopener">📁 unity/Playable trên GitHub</a></li>
-          <li><b>Dùng ngay</b><span class="muted"><code>PlayableConfig</code> và <code>ParamMeta</code> nằm ở namespace gốc — không cần <code>using</code>.</span></li>
+          <li><b>Dùng ngay</b><span class="muted"><code>PlayableConfig</code> và <code>ParamMeta</code> nằm ở namespace gốc — không cần <code>using</code>, gọi được từ script ở bất kỳ thư mục nào.</span>
+            <div class="note warn"><b>Nâng cấp từ bản cũ ở <code>Assets/Scripts/Playable</code>:</b> chạy lại lệnh cài là tự chuyển sang <code>Assets/Playable</code> (giữ <code>.meta</code>, component đã gắn không mất). Không cần sửa code.</div></li>
         </ol>
       </section>
 

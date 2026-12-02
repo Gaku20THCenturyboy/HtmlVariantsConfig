@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Cài / kiểm tra PlayableConfig trong project Cocos Creator hoặc Unity (Luna).
 //
-//   npx github:Gaku20THCenturyboy/HtmlVariantsConfig            cài (tự nhận Cocos / Unity)
-//   npx github:Gaku20THCenturyboy/HtmlVariantsConfig cocos      ép cài cho Cocos
-//   npx github:Gaku20THCenturyboy/HtmlVariantsConfig unity      ép cài cho Unity
-//   npx github:Gaku20THCenturyboy/HtmlVariantsConfig check      so bản đã cài với bản mới nhất
+//   npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig            cài (tự nhận Cocos / Unity)
+//   npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig cocos      ép cài cho Cocos
+//   npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig unity      ép cài cho Unity
+//   npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig check      so bản đã cài với bản mới nhất
 //   thêm --dry-run để chỉ in ra, không ghi file
 
 'use strict';
@@ -13,12 +13,13 @@ const path = require('path');
 const https = require('https');
 
 const PKG_ROOT = path.join(__dirname, '..');
-const CMD = 'npx github:Gaku20THCenturyboy/HtmlVariantsConfig';
+const CMD = 'npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig';
 const RAW_BASE = 'https://raw.githubusercontent.com/Gaku20THCenturyboy/HtmlVariantsConfig/main/';
 
 const ENGINES = {
-  cocos: { src: 'cocos/Playable', dest: 'assets/scripts/Playable', lib: 'PlayableConfig.ts', re: /VERSION\s*=\s*'([^']+)'/ },
-  unity: { src: 'unity/Playable', dest: 'Assets/Scripts/Playable', lib: 'PlayableConfig.cs', re: /VERSION\s*=\s*"([^"]+)"/ },
+  // dest: thư mục riêng ở gốc assets (như 1 package). legacy: vị trí cũ, tự chuyển sang dest khi cài lại.
+  cocos: { src: 'cocos/Playable', dest: 'assets/Playable', legacy: 'assets/scripts/Playable', lib: 'PlayableConfig.ts', re: /VERSION\s*=\s*'([^']+)'/ },
+  unity: { src: 'unity/Playable', dest: 'Assets/Playable', legacy: 'Assets/Scripts/Playable', lib: 'PlayableConfig.cs', re: /VERSION\s*=\s*"([^"]+)"/ },
 };
 
 const args = process.argv.slice(2);
@@ -46,7 +47,11 @@ function readVersion(engine, file) {
   const m = fs.readFileSync(file, 'utf8').match(ENGINES[engine].re);
   return m ? m[1] : '0.0.0';
 }
-const installedVersion = (engine, root) => readVersion(engine, path.join(root, ENGINES[engine].dest, ENGINES[engine].lib));
+// Bản cài kiểu cũ (scripts/Playable) vẫn được nhận để check nhắc cập nhật
+const installedVersion = (engine, root) => {
+  const e = ENGINES[engine];
+  return readVersion(engine, path.join(root, e.dest, e.lib)) || readVersion(engine, path.join(root, e.legacy, e.lib));
+};
 const bundledVersion = engine => readVersion(engine, path.join(PKG_ROOT, ENGINES[engine].src, ENGINES[engine].lib));
 
 function cmpVersion(a, b) {
@@ -85,16 +90,39 @@ function install() {
   const e = ENGINES[engine];
   const src = path.join(PKG_ROOT, e.src);
   const dest = path.join(root, e.dest);
+  const legacy = path.join(root, e.legacy);
+  const rel = p => path.relative(root, p).split(path.sep).join('/');
   const old = installedVersion(engine, root);
 
   console.log(`${engine === 'cocos' ? 'Cocos Creator' : 'Unity (Luna)'} · ${root}`);
   console.log(`PlayableConfig ${old ? old + ' → ' : ''}${bundledVersion(engine)}${dryRun ? '  (dry-run, không ghi file)' : ''}`);
+
+  // Chuyển bản cũ scripts/Playable → Playable, GIỮ .meta (UUID) để scene/prefab đang gắn PlayableImage không mất tham chiếu
+  let moved = false;
+  if (fs.existsSync(legacy)) {
+    if (fs.existsSync(dest)) {
+      console.error(`✗ Có cả ${rel(legacy)} và ${rel(dest)} → trùng class / trùng UUID.`);
+      console.error(`  Xoá 1 trong 2 thư mục (kèm file .meta cùng tên) rồi chạy lại.`);
+      process.exit(1);
+    }
+    console.log(`  chuyển  ${rel(legacy)} → ${rel(dest)}`);
+    if (!dryRun) {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.renameSync(legacy, dest);
+      if (fs.existsSync(legacy + '.meta')) fs.renameSync(legacy + '.meta', dest + '.meta');
+    }
+    moved = true;
+  }
   if (!dryRun) fs.mkdirSync(dest, { recursive: true });
   for (const name of fs.readdirSync(src)) {
     const to = path.join(dest, name);
-    const tag = fs.existsSync(to) ? 'ghi đè' : 'mới   ';
+    const tag = fs.existsSync(to) || moved ? 'ghi đè' : 'mới   ';
     if (!dryRun) fs.copyFileSync(path.join(src, name), to);
-    console.log(`  ${tag}  ${path.relative(root, to).split(path.sep).join('/')}`);
+    console.log(`  ${tag}  ${rel(to)}`);
+  }
+  if (moved && engine === 'cocos') {
+    console.log(`⚠ Sửa import cũ (vd '../Playable/PlayableConfig') thành:`);
+    console.log(`    import { PlayableConfig } from 'db://assets/Playable/PlayableConfig';`);
   }
   console.log(dryRun ? 'Xong (dry-run).' : '✓ Xong. Quay lại editor để import, rồi commit thư mục Playable.');
 }

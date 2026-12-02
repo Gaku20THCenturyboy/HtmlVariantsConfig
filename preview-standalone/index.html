@@ -167,7 +167,7 @@ const DEFAULT_CONFIG = {
 const CONFIG_STORE = 'edit-preview-standalone-config';
 // Phiên bản PlayableConfig mới nhất theo engine (khớp VERSION trong cocos/ + unity/). Game báo bản cũ hơn → log nhắc cập nhật.
 const PLAYABLE_LIB_VERSION = { cocos: '1.2.0', unity: '1.1.0' };
-const PLAYABLE_SETUP_CMD = 'npx github:Gaku20THCenturyboy/HtmlVariantsConfig';
+const PLAYABLE_SETUP_CMD = 'npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig';
 let CONFIG = { ...DEFAULT_CONFIG };
 
 // Thông số có sẵn cho mọi build Cocos (editor tự xử lý, không qua code game)

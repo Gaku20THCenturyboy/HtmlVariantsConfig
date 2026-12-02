@@ -1,4 +1,4 @@
-// PlayableConfig (Unity + Luna) - bản C# tương đương assets/scripts/Playable/PlayableConfig.ts bên Cocos.
+// PlayableConfig (Unity + Luna) - bản C# tương đương assets/Playable/PlayableConfig.ts bên Cocos.
 // Dùng chung tool E:\DicHead\tools\preview-editor (hoặc preview-standalone), KHÔNG cần sửa editor.
 //
 // Nguồn giá trị (ưu tiên từ trên xuống):

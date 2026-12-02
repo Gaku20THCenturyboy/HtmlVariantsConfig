@@ -25,13 +25,17 @@ public class ParamMeta
 {
     public string label;
     public string group;
-    /// <summary>int | float | bool | string | image | color</summary>
+    /// <summary>int | float | bool | string | enum | vec2 | vec3 | image | color</summary>
     public string type;
     public float min = float.NaN;
     public float max = float.NaN;
     public float step = float.NaN;
     public string hint;
     public int maxKB;
+    /// <summary>Danh sách lựa chọn cho type "enum" (editor hiện dropdown).</summary>
+    public string[] options;
+    /// <summary>true: đổi giá trị thì editor reload game (cho key chỉ đọc lúc khởi động).</summary>
+    public bool reload;
 
     public ParamMeta() { }
     public ParamMeta(string group, string label = null) { this.group = group; this.label = label; }
@@ -42,14 +46,14 @@ public class ParamMeta
 
     public ParamMeta Clone()
     {
-        return new ParamMeta { label = label, group = group, type = type, min = min, max = max, step = step, hint = hint, maxKB = maxKB };
+        return new ParamMeta { label = label, group = group, type = type, min = min, max = max, step = step, hint = hint, maxKB = maxKB, options = options, reload = reload };
     }
 }
 
 public static class PlayableConfig
 {
     /// <summary>Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool).</summary>
-    public const string VERSION = "1.0.0";
+    public const string VERSION = "1.1.0";
 
     class Listener { public string key; public Action<string> cb; public UnityEngine.Object target; }
 
@@ -107,6 +111,59 @@ public static class PlayableConfig
         string hex = GetString(key, ToHex(def), m);
         Color c;
         return TryParseHex(hex, out c) ? new Color(c.r, c.g, c.b, def.a) : def;
+    }
+
+    /// <summary>Vector2: tool hiện 2 thanh kéo X/Y (min/max/step áp cho từng trục).</summary>
+    public static Vector2 GetVector2(string key, Vector2 def, ParamMeta meta = null)
+    {
+        Register(key, "vec2", Str(Num(def.x) + "," + Num(def.y)), meta);
+        float[] v = ReadVec(key, new float[] { def.x, def.y });
+        return new Vector2(v[0], v[1]);
+    }
+
+    /// <summary>Vector3: tool hiện 3 thanh kéo X/Y/Z.</summary>
+    public static Vector3 GetVector3(string key, Vector3 def, ParamMeta meta = null)
+    {
+        Register(key, "vec3", Str(Num(def.x) + "," + Num(def.y) + "," + Num(def.z)), meta);
+        float[] v = ReadVec(key, new float[] { def.x, def.y, def.z });
+        return new Vector3(v[0], v[1], v[2]);
+    }
+
+    // Giá trị vec trên tool là chuỗi "x,y,z" (dấu '.' thập phân). Trục lỗi -> giữ mặc định.
+    static float[] ReadVec(string key, float[] def)
+    {
+        string raw = Raw(key);
+        if (raw == null) return def;
+        string[] parts = raw.Split(',');
+        float[] outArr = new float[def.Length];
+        for (int i = 0; i < def.Length; i++)
+        {
+            float f;
+            outArr[i] = i < parts.Length && float.TryParse(parts[i].Trim(), out f) ? f : def[i];
+        }
+        return outArr;
+    }
+
+    /// <summary>Enum dạng chuỗi (dropdown). Trả về lựa chọn đang chọn; giá trị không nằm trong options -> def.</summary>
+    public static string GetEnum(string key, string def, string[] options, ParamMeta meta = null)
+    {
+        ParamMeta m = meta != null ? meta.Clone() : new ParamMeta();
+        m.type = "enum";
+        m.options = options;
+        Register(key, "enum", Str(def ?? ""), m);
+        string v = Raw(key);
+        if (v == null || options == null) return def;
+        for (int i = 0; i < options.Length; i++) if (options[i] == v) return v;
+        return def;
+    }
+
+    /// <summary>Enum C#: dropdown là tên các phần tử của T, trả về đúng giá trị enum.
+    ///   Difficulty d = PlayableConfig.GetEnum("difficulty", difficulty, new ParamMeta("Gameplay"));</summary>
+    public static T GetEnum<T>(string key, T def, ParamMeta meta = null) where T : struct
+    {
+        string[] names = Enum.GetNames(typeof(T));
+        string name = GetEnum(key, def.ToString(), names, meta);
+        return name == def.ToString() ? def : (T)Enum.Parse(typeof(T), name);
     }
 
     // Tự chuyển #rrggbb (không dùng ColorUtility để chắc chạy được trên Luna)
@@ -169,6 +226,8 @@ public static class PlayableConfig
         else if (def is bool) defJson = ((bool)def) ? "true" : "false";
         else if (def is int) defJson = ((int)def).ToString();
         else if (def is float) defJson = Num((float)def);
+        else if (def is Vector2) { Vector2 v2 = (Vector2)def; defJson = Str(Num(v2.x) + "," + Num(v2.y)); }
+        else if (def is Vector3) { Vector3 v3 = (Vector3)def; defJson = Str(Num(v3.x) + "," + Num(v3.y) + "," + Num(v3.z)); }
         else defJson = Str(def.ToString());
         Register(key, type, defJson, meta);
     }
@@ -332,6 +391,13 @@ public static class PlayableConfig
         if (!float.IsNaN(m.max)) add("max", Num(m.max));
         if (!float.IsNaN(m.step)) add("step", Num(m.step));
         if (m.maxKB > 0) add("maxKB", m.maxKB.ToString());
+        if (m.reload) add("reload", "true");
+        if (m.options != null)
+        {
+            var arr = new StringBuilder("[");
+            for (int i = 0; i < m.options.Length; i++) { if (i > 0) arr.Append(','); arr.Append(Str(m.options[i] ?? "")); }
+            add("options", arr.Append(']').ToString());
+        }
         sb.Append('}');
         return sb.ToString();
     }

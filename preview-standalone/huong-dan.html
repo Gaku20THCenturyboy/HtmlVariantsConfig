@@ -28,8 +28,9 @@
   a { color:var(--accent); }
   code, kbd, pre { font-family:ui-monospace, "Cascadia Code", Consolas, monospace; font-size:13px; }
   code { background:var(--code); padding:1px 5px; border-radius:5px; overflow-wrap:anywhere; }
-  pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow:auto; line-height:1.5; margin:10px 0; }
-  pre code { background:none; padding:0; }
+  pre { position:relative; background:var(--code); border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow:auto; line-height:1.5; margin:10px 0; }
+  pre code { background:none; padding:0; overflow-wrap:normal; }
+  pre .c { color:var(--muted); }
   kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:0 5px; background:var(--panel); }
 
   .wrap { max-width:980px; margin:0 auto; padding:0 16px 60px; }
@@ -39,23 +40,31 @@
   header.top p { margin:4px 0 0; color:var(--muted); }
 
   /* Tabs */
-  .tabs { position:sticky; top:0; z-index:5; background:var(--bg); display:flex; gap:8px; padding:14px 0 12px; border-bottom:1px solid var(--line); margin-bottom:22px; flex-wrap:wrap; }
+  .tabs { position:sticky; top:0; z-index:5; background:var(--bg); display:flex; gap:8px; padding:14px 0 12px; border-bottom:1px solid var(--line); margin-bottom:22px; flex-wrap:wrap; align-items:center; }
   .tab { font:inherit; font-weight:600; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--text); padding:9px 16px; border-radius:10px; display:flex; gap:8px; align-items:center; }
   .tab small { font-weight:400; color:var(--muted); }
   .tab[aria-selected="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
   .tab[aria-selected="true"] small { color:rgba(255,255,255,.8); }
   .tabs .sp { flex:1; }
   .theme { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--muted); padding:9px 12px; border-radius:10px; }
-  .panel[hidden] { display:none; }
+  .panel[hidden], .eng[hidden], .seg[hidden] { display:none; }
+
+  /* Toggle Cocos / Unity */
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); }
+  .seg button { font:inherit; font-size:14px; cursor:pointer; border:0; background:none; color:var(--text); padding:8px 14px; display:flex; gap:6px; align-items:center; }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button small { color:var(--muted); }
+  .seg button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent); font-weight:700; }
 
   /* Mục lục */
   .toc { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 24px; }
   .toc a { text-decoration:none; font-size:13px; padding:4px 10px; border-radius:20px; border:1px solid var(--line); background:var(--panel); color:var(--text); }
   .toc a:hover { border-color:var(--accent); color:var(--accent); }
 
-  section { margin:0 0 34px; scroll-margin-top:80px; }
-  h2 { font-size:20px; margin:0 0 12px; display:flex; gap:10px; align-items:center; }
+  section { margin:0 0 34px; scroll-margin-top:90px; }
+  h2 { font-size:20px; margin:0 0 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   h2 .n { width:28px; height:28px; flex:none; border-radius:8px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center; font-size:14px; }
+  h2 code { font-size:13px; font-weight:400; }
   h3 { font-size:16px; margin:20px 0 8px; }
   p { margin:8px 0; }
   ul, ol { padding-left:22px; margin:8px 0; }
@@ -64,8 +73,7 @@
 
   .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
   .grid2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
-  .grid3 { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
-  @media (max-width:760px) { .grid2, .grid3 { grid-template-columns:1fr; } }
+  @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } }
 
   .note { border-radius:10px; padding:10px 14px; margin:12px 0; border:1px solid; }
   .note.tip { background:var(--green); border-color:var(--green-line); color:var(--green-text); }
@@ -77,12 +85,22 @@
   th { background:var(--accent-soft); color:var(--text); font-weight:600; }
   tr:last-child td { border-bottom:0; }
   .tbl { overflow-x:auto; margin:10px 0; }
+  tr.sub td { background:var(--bg); color:var(--muted); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding:5px 12px; }
+
+  /* Bảng thông số đầu trang */
+  .can-table td:nth-child(4), .can-table td:nth-child(5), .can-table th:nth-child(4), .can-table th:nth-child(5) { text-align:center; white-space:nowrap; }
+  .can-table td:nth-child(2) { white-space:nowrap; }
+  .can-table .y { color:var(--green-text); font-weight:700; }
+  .can-table .y a { color:inherit; text-decoration:none; border-bottom:1px dashed currentColor; }
+  .can-table .n { color:var(--muted); }
+  section.can { margin:6px 0 4px; }
 
   /* Steps */
   .steps { counter-reset:s; list-style:none; padding:0; }
-  .steps > li { counter-increment:s; position:relative; padding:0 0 14px 42px; margin:0; }
+  .steps > li { counter-increment:s; position:relative; padding:0 0 14px 42px; margin:0; min-width:0; }
   .steps > li::before { content:counter(s); position:absolute; left:0; top:0; width:28px; height:28px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:700; font-size:14px; }
   .steps > li > b { display:block; }
+  .steps pre { margin:6px 0 0; }
 
   /* Sơ đồ màn hình */
   .mock { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; font-size:12px; }
@@ -98,10 +116,9 @@
   .mock .fld i { display:block; height:4px; border-radius:4px; background:var(--accent-soft); margin-top:4px; }
   .mock .phone { margin:0 auto; width:70px; height:130px; border-radius:12px; background:#111; padding:4px; }
   .mock .phone div { width:100%; height:100%; border-radius:9px; background:linear-gradient(160deg,#6a4cff,#ff7ab6); }
-  .mock .log { margin-top:8px; border:1px dashed var(--line); border-radius:10px; padding:5px 8px; font-family:ui-monospace,monospace; color:var(--muted); }
+  .mock .log { margin-top:8px; border:1px dashed var(--line); border-radius:10px; padding:5px 8px; font-family:ui-monospace,monospace; color:var(--muted); position:relative; }
   .pin { display:inline-grid; place-items:center; width:18px; height:18px; border-radius:50%; background:#ff5c8a; color:#fff; font-weight:700; font-size:11px; vertical-align:middle; flex:none; }
   .mock .col > .pin, .mock .log > .pin { position:absolute; top:-9px; right:-6px; }
-  .mock .log { position:relative; }
   @media (max-width:600px) { .mock .body { grid-template-columns:1fr; } }
   .legend { list-style:none; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px; margin-top:12px; }
   .legend li { display:flex; gap:8px; align-items:flex-start; margin:0; }
@@ -119,28 +136,23 @@
   .badge.auto { background:var(--accent-soft); color:var(--accent); }
   .badge.warn { background:var(--warn); color:var(--warn-text); }
   .badge.chg { color:var(--accent); }
+  .badge.new { background:var(--green); color:var(--green-text); font-weight:700; }
 
   details { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:8px 0; }
   details summary { cursor:pointer; font-weight:600; }
   details[open] summary { margin-bottom:6px; }
 
-  .flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px; }
-  .flow span.box { border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:4px 9px; }
-  .flow span.ar { color:var(--muted); }
-  .platform { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:700; padding:12px 16px; margin:8px 0 18px; border-radius:12px; background:var(--accent-soft); color:var(--accent); scroll-margin-top:80px; }
+  .platform { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:700; padding:12px 16px; margin:0 0 14px; border-radius:12px; background:var(--accent-soft); color:var(--accent); flex-wrap:wrap; }
   .platform small { font-size:13px; font-weight:400; color:var(--muted); }
-  .platform + section { margin-top:0; }
   .folder-btn { display:inline-block; margin:4px 0 6px; padding:7px 14px; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; font-size:14px; text-decoration:none; }
   .folder-btn:hover { opacity:.9; }
   pre.cmd { display:flex; align-items:center; gap:10px; }
   pre.cmd code { flex:1; min-width:0; }
   .copy-btn { flex:none; font:inherit; font-size:12px; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--text); padding:3px 10px; border-radius:7px; }
+  pre:not(.cmd) > .copy-btn { position:absolute; top:8px; right:8px; opacity:.55; }
+  pre:not(.cmd):hover > .copy-btn, pre:not(.cmd) > .copy-btn:focus { opacity:1; }
   .copy-btn:hover { border-color:var(--accent); color:var(--accent); }
-  .copy-btn.ok { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .can-table td:nth-child(2), .can-table td:nth-child(3), .can-table th:nth-child(2), .can-table th:nth-child(3) { text-align:center; white-space:nowrap; }
-  .can-table .y { color:var(--green-text); font-weight:700; }
-  .can-table .n { color:var(--muted); }
-  section.can { margin:6px 0 4px; }
+  .copy-btn.ok { background:var(--accent); border-color:var(--accent); color:#fff; opacity:1; }
   footer { color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:14px; }
 </style>
 </head>
@@ -155,23 +167,38 @@
   </header>
 
   <section class="can" id="thay-duoc-gi">
-    <h2><span class="n">✓</span>Thay được gì</h2>
+    <h2><span class="n">✓</span>Thông số thay được</h2>
+    <p class="muted">Bấm dấu <b>✓</b> để xem code mẫu của engine đó.</p>
     <div class="tbl"><table class="can-table">
-      <tr><th>Thứ thay được</th><th>Cocos</th><th>Unity (Luna)</th><th>Ghi chú</th></tr>
-      <tr><td>🔢 Thông số gameplay (số, bật/tắt, màu, chữ)</td><td class="y">✓</td><td class="y">✓</td><td>Dev khai báo key trong code</td></tr>
-      <tr><td>🖼 Ảnh UI (icon, CTA, logo…)</td><td class="y">✓</td><td class="y">✓</td><td>Dev gắn <code>PlayableImage</code> vào node</td></tr>
-      <tr><td>🗂 Mọi ảnh trong build</td><td class="n">—</td><td class="y">✓</td><td>Unity: tự liệt kê ở nhóm <b>Ảnh build</b></td></tr>
-      <tr><td>⏳ Logo màn tải (preloader / splash)</td><td class="y">✓</td><td class="y">✓</td><td>Có sẵn, không cần dev (Cocos: logo splash phải là custom)</td></tr>
-      <tr><td>🔊 Âm thanh</td><td class="n">chỉ âm lượng</td><td class="y">✓</td><td>Unity: tự liệt kê ở nhóm <b>Âm thanh build</b></td></tr>
-      <tr><td>💃 Spine</td><td class="y">✓</td><td class="n">✗</td><td>Dev viết code nạp spine (mẫu: SpaceShooter)</td></tr>
-      <tr><td>🧊 Model 3D (.fbx / .glb)</td><td class="y">✓</td><td class="n">✗</td><td>Dev viết code dựng model (mẫu: ThreadJam)</td></tr>
-      <tr><td>🧶 Map level (file .json)</td><td class="y">✓</td><td class="n">✗</td><td>Dev cho game đọc JSON từ tool (mẫu: ThreadJam)</td></tr>
+      <tr><th>Thông số</th><th><code>type</code></th><th>Ô chỉnh trong tool</th><th>Cocos</th><th>Unity (Luna)</th><th>Ghi chú</th></tr>
+      <tr class="sub"><td colspan="6">Gameplay &amp; giao diện — dev khai báo key trong code</td></tr>
+      <tr><td>🔢 Số nguyên</td><td><code>int</code></td><td>Thanh kéo + ô số</td><td class="y"><a href="#d-cocos-int">✓</a></td><td class="y"><a href="#d-unity-int">✓</a></td><td>Máu, damage, số đợt…</td></tr>
+      <tr><td>📏 Số thực</td><td><code>float</code></td><td>Thanh kéo + ô số</td><td class="y"><a href="#d-cocos-float">✓</a></td><td class="y"><a href="#d-unity-float">✓</a></td><td>Tốc độ, thời gian, scale…</td></tr>
+      <tr><td>☑ Bật / tắt</td><td><code>bool</code></td><td>Checkbox</td><td class="y"><a href="#d-cocos-bool">✓</a></td><td class="y"><a href="#d-unity-bool">✓</a></td><td>Hiện tutorial, bật hiệu ứng…</td></tr>
+      <tr><td>🔤 Chữ</td><td><code>string</code></td><td>Ô nhập chữ</td><td class="y"><a href="#d-cocos-string">✓</a></td><td class="y"><a href="#d-unity-string">✓</a></td><td>Chữ nút CTA, tiêu đề…</td></tr>
+      <tr><td>🎨 Màu</td><td><code>color</code></td><td>Bảng chọn màu</td><td class="y"><a href="#d-cocos-color">✓</a></td><td class="y"><a href="#d-unity-color">✓</a></td><td>Dạng <code>#rrggbb</code></td></tr>
+      <tr><td>🔽 Lựa chọn <span class="badge new">mới</span></td><td><code>enum</code></td><td>Dropdown</td><td class="y"><a href="#d-cocos-enum">✓</a></td><td class="y"><a href="#d-unity-enum">✓</a></td><td>Độ khó, skin, chế độ chơi…</td></tr>
+      <tr><td>📐 Vector2 / Vector3 <span class="badge new">mới</span></td><td><code>vec2</code> / <code>vec3</code></td><td>2–3 thanh kéo X/Y/Z</td><td class="y"><a href="#d-cocos-vec">✓</a></td><td class="y"><a href="#d-unity-vec">✓</a></td><td>Vị trí, offset, scale, hướng…</td></tr>
+      <tr><td>🔢 Mảng số</td><td><code>int</code> / <code>float</code></td><td>Mỗi phần tử 1 ô</td><td class="y"><a href="#d-cocos-array">✓</a></td><td class="y"><a href="#d-unity-array">✓</a></td><td>Máu từng đợt quái…</td></tr>
+      <tr class="sub"><td colspan="6">Ảnh &amp; âm thanh</td></tr>
+      <tr><td>🖼 Ảnh UI (icon, CTA, logo…)</td><td><code>image</code></td><td>Ô thả ảnh</td><td class="y"><a href="#d-cocos-image">✓</a></td><td class="y"><a href="#d-unity-image">✓</a></td><td>Gắn component <code>PlayableImage</code>, không cần code</td></tr>
+      <tr><td>🗂 Mọi ảnh trong build</td><td><code>image</code></td><td>Ô thả ảnh</td><td class="n">—</td><td class="y"><a href="#d-unity-auto">✓</a></td><td>Unity: tự liệt kê ở nhóm <b>Ảnh build</b></td></tr>
+      <tr><td>⏳ Logo màn tải (preloader / splash)</td><td><code>image</code></td><td>Ô thả ảnh</td><td class="y"><a href="#d-cocos-builtin">✓</a></td><td class="y"><a href="#d-unity-auto">✓</a></td><td>Có sẵn, không cần dev (Cocos: logo splash phải là custom)</td></tr>
+      <tr><td>🔊 Âm thanh</td><td><code>audio</code></td><td>Ô thả file MP3</td><td class="n"><a href="#d-cocos-volume">chỉ âm lượng</a></td><td class="y"><a href="#d-unity-audio">✓</a></td><td>Unity: tự liệt kê ở nhóm <b>Âm thanh build</b></td></tr>
+      <tr class="sub"><td colspan="6">Asset nâng cao — dev viết code nạp</td></tr>
+      <tr><td>💃 Spine</td><td><code>spine</code></td><td>Ô thả .json + .atlas + .png</td><td class="y"><a href="#d-cocos-spine">✓</a></td><td class="n">✗</td><td>Mẫu: SpaceShooter</td></tr>
+      <tr><td>🧊 Model 3D (.fbx / .glb)</td><td><code>model</code></td><td>Ô thả model</td><td class="y"><a href="#d-cocos-model">✓</a></td><td class="n">✗</td><td>Mẫu: ThreadJam</td></tr>
+      <tr><td>🧶 Map level (file .json)</td><td><code>json</code></td><td>Ô thả .json</td><td class="y"><a href="#d-cocos-model">✓</a></td><td class="n">✗</td><td>Mẫu: ThreadJam</td></tr>
     </table></div>
   </section>
 
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-user" aria-controls="p-user" aria-selected="true">🎨 Non-Dev <small>UA · Art · GD · QA</small></button>
     <button class="tab" role="tab" id="tab-dev" aria-controls="p-dev" aria-selected="false">💻 Developer <small>Cocos · Unity</small></button>
+    <div class="seg" id="engSeg" role="group" aria-label="Chọn engine" hidden>
+      <button type="button" data-eng="cocos" aria-pressed="true">🟦 Cocos <small>TS</small></button>
+      <button type="button" data-eng="unity" aria-pressed="false">⬛ Unity <small>C#</small></button>
+    </div>
     <span class="sp"></span>
     <button class="theme" id="themeBtn" title="Đổi giao diện sáng / tối">◐</button>
   </nav>
@@ -224,7 +251,7 @@
           <li><span class="pin">B</span><span><b>Hoàn tác / Làm lại / Reset</b> — Reset đưa mọi thông số về giá trị gốc (vẫn Undo lại được).</span></li>
           <li><span class="pin">C</span><span><b>Xuất file</b> — tải file đã chỉnh về máy.</span></li>
           <li><span class="pin">D</span><span><b>Nhóm thông số</b> — số bên phải là số ô trong nhóm.</span></li>
-          <li><span class="pin">E</span><span><b>Ô chỉnh</b> — thanh kéo, checkbox, màu, ô ảnh / âm thanh / spine.</span></li>
+          <li><span class="pin">E</span><span><b>Ô chỉnh</b> — thanh kéo, checkbox, dropdown, màu, ô ảnh / âm thanh / spine.</span></li>
           <li><span class="pin">F</span><span><b>Xem trước</b> — Live update, ⟳ xoay ngang/dọc, ↻ chạy lại game từ đầu.</span></li>
           <li><span class="pin">G</span><span><b>Log</b> — tool báo đang làm gì, lỗi gì. Xem <a href="#u-log">cách đọc log</a>.</span></li>
         </ul>
@@ -251,6 +278,8 @@
         <tr><th>Loại ô</th><th>Cách dùng</th></tr>
         <tr><td>🔢 Số</td><td>Kéo thanh trượt hoặc gõ số. Khoảng min–max do dev đặt.</td></tr>
         <tr><td>☑ Bật / tắt</td><td>Tick checkbox.</td></tr>
+        <tr><td>📐 Vector X/Y/Z</td><td>Mỗi trục 1 thanh kéo + ô số (vd vị trí nút CTA, scale nhân vật).</td></tr>
+        <tr><td>🔽 Lựa chọn</td><td>Chọn 1 giá trị trong dropdown (vd độ khó Easy / Normal / Hard). Danh sách do dev đặt.</td></tr>
         <tr><td>🎨 Màu / chữ</td><td>Chọn màu hoặc gõ chữ.</td></tr>
         <tr><td>🖼 Ảnh</td><td>Kéo ảnh vào ô hoặc bấm <u>browse</u>. Có giới hạn dung lượng (ghi trong ô). Bấm <b>✕</b> để về ảnh gốc.</td></tr>
         <tr><td>🔊 Âm thanh</td><td>Kéo file vào ô. <b>Nên dùng MP3</b> và cùng định dạng với âm thanh gốc. <b>✕</b> để về gốc.</td></tr>
@@ -326,6 +355,7 @@
           <ul>
             <li>Bật <b>Live update</b> để chỉnh độ khó khi đang chơi; tắt đi rồi chơi lại từ đầu để cảm nhận đúng trải nghiệm thật.</li>
             <li>Thanh kéo bị giới hạn min–max. Cần khoảng rộng hơn → báo dev đổi <code>min/max</code>.</li>
+            <li>Cần chọn giữa vài kiểu cố định (độ khó, skin, kiểu tutorial) → nhờ dev làm ô <b>Lựa chọn</b> (dropdown) thay vì nhiều checkbox.</li>
             <li>Cần thêm thông số mới (vd tốc độ quái) → gửi dev: tên thông số, nhóm, khoảng giá trị. Dev thêm vào code là ô tự hiện, không cần sửa tool.</li>
             <li>Ghi lại bộ thông số tốt: chụp màn hình cột thông số, hoặc gửi luôn file Export.</li>
           </ul>
@@ -367,6 +397,8 @@
         <p>Nén file (vd TinyPNG cho ảnh, giảm bitrate MP3) rồi thử lại. Giới hạn ghi trong từng ô.</p></details>
       <details><summary>Đổi âm thanh nhưng không nghe khác</summary>
         <p>File mới phải cùng định dạng với gốc (thường là MP3) — xem log có dòng ⚠ không. Trình duyệt có thể chặn âm thanh tới khi bạn bấm vào game 1 lần.</p></details>
+      <details><summary>Dropdown có dòng "(không có trong options)"</summary>
+        <p>Giá trị đang lưu không còn trong danh sách của game (dev đã đổi tên lựa chọn). Chọn lại 1 giá trị khác trong danh sách.</p></details>
       <details><summary>Thả spine vào nhưng bị từ chối / log ⚠</summary>
         <p>Đọc dòng ⚠ trong log: <b>khác phiên bản Spine</b> → export lại bằng đúng bản ghi trong log; <b>nhiều ảnh page hơn</b> → gộp ảnh (tăng kích thước page khi pack); <b>thiếu animation</b> → vẫn chạy được nhưng chỗ nào game gọi animation đó sẽ lỗi, nên đặt tên giống bản gốc.</p></details>
       <details><summary>Muốn xoá config đã nhớ / mở game khác</summary>
@@ -384,69 +416,312 @@
 
   <!-- ===================================================== DEVELOPER ===================================================== -->
   <div class="panel" id="p-dev" role="tabpanel" aria-labelledby="tab-dev" hidden>
-    <div class="toc">
-      <a href="#d-cocos">🟦 Cocos</a><a href="#d-cocos-spine">🟦 Cocos · Spine</a><a href="#d-cocos-model">🟦 Cocos · Model 3D</a><a href="#d-unity">⬛ Unity (Luna)</a>
-    </div>
 
-    <!-- ---------------- COCOS ---------------- -->
-    <div class="platform" id="d-cocos"><span>🟦</span>Cocos Creator <small>TypeScript</small></div>
+    <!-- ================================ COCOS ================================ -->
+    <div class="eng" id="eng-cocos">
+      <div class="platform"><span>🟦</span>Cocos Creator <small>TypeScript · PlayableConfig 1.2.0</small></div>
+      <div class="toc">
+        <a href="#d-cocos-setup">Cài đặt</a><a href="#d-cocos-rule">Quy tắc chung</a>
+        <a href="#d-cocos-int">int</a><a href="#d-cocos-float">float</a><a href="#d-cocos-bool">bool</a><a href="#d-cocos-string">string</a>
+        <a href="#d-cocos-color">color</a><a href="#d-cocos-enum">enum</a><a href="#d-cocos-vec">vec2 / vec3</a><a href="#d-cocos-array">Mảng</a>
+        <a href="#d-cocos-image">Ảnh UI</a><a href="#d-cocos-volume">Âm lượng</a><a href="#d-cocos-builtin">Logo splash</a>
+        <a href="#d-cocos-spine">Spine</a><a href="#d-cocos-model">Model 3D + JSON</a><a href="#d-cocos-config">preview.config.json</a>
+      </div>
 
-    <section id="d-cocos-param">
-      <h2><span class="n">1</span>Thêm thông số</h2>
-      <h3>Bước 1 — Cài thư viện</h3>
-      <p class="muted">Chạy ở thư mục gốc project, tự copy vào <code>assets/scripts/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</p>
+      <section id="d-cocos-setup">
+        <h2><span class="n">0</span>Cài đặt</h2>
+        <ol class="steps">
+          <li><b>Cài thư viện</b><span class="muted">Chạy ở thư mục gốc project, tự copy vào <code>assets/scripts/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</span>
 <pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
-      <p class="muted">Kiểm tra có bản mới:</p>
+            <span class="muted">Kiểm tra có bản mới:</span>
 <pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
-      <p class="muted">Hoặc copy tay <code>cocos/Playable/</code> (kèm <code>.meta</code>) vào <code>assets/scripts/Playable/</code>:</p>
-      <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/cocos/Playable" target="_blank" rel="noopener">📁 cocos/Playable trên GitHub</a>
-      <h3>Bước 2 — Import</h3>
-      <p class="muted">Đầu file script cần dùng:</p>
-<pre><code>import { PlayableConfig } from '../Playable/PlayableConfig';</code></pre>
-      <h3>Bước 3 — Khai báo + nghe thay đổi</h3>
-      <p class="muted">Trong <code>onLoad()</code>:</p>
-<pre><code>onLoad() {
+            <span class="muted">Hoặc copy tay <code>cocos/Playable/</code> (kèm <code>.meta</code>) vào <code>assets/scripts/Playable/</code>:</span><br>
+            <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/cocos/Playable" target="_blank" rel="noopener">📁 cocos/Playable trên GitHub</a></li>
+          <li><b>Import</b><span class="muted">Đầu mỗi file script cần dùng:</span>
+<pre><code>import { PlayableConfig } from '../Playable/PlayableConfig';</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-cocos-rule">
+        <h2><span class="n">1</span>Quy tắc chung</h2>
+        <p>Mọi thông số đều theo 4 bước giống nhau. Các mục bên dưới chỉ khác hàm đọc và <code>type</code>.</p>
+        <div class="tbl"><table>
+          <tr><th>Bước</th><th>Hàm</th><th>Làm ở đâu</th></tr>
+          <tr><td>1. Khai báo</td><td><code>PlayableConfig.declare(key, type, def, meta)</code></td><td><code>onLoad()</code> — để tool hiện ô ngay khi game mở</td></tr>
+          <tr><td>2. Đọc giá trị</td><td><code>getInt / getNumber / getBool / getString / getEnum / getVec2 / getVec3</code></td><td>Thay mọi chỗ đang dùng biến <code>@property</code></td></tr>
+          <tr><td>3. Nghe thay đổi</td><td><code>PlayableConfig.on(key, cb, this)</code></td><td><code>onLoad()</code> — cho Live update</td></tr>
+          <tr><td>4. Huỷ listener</td><td><code>PlayableConfig.off(this)</code></td><td><code>onDestroy()</code></td></tr>
+        </table></div>
+        <h3>Các field của <code>meta</code> (đều tuỳ chọn)</h3>
+        <div class="tbl"><table>
+          <tr><th>Field</th><th>Ý nghĩa</th></tr>
+          <tr><td><code>group</code></td><td>Tên nhóm ở cột trái (mặc định <code>Auto</code>)</td></tr>
+          <tr><td><code>label</code></td><td>Tên hiển thị của ô (mặc định = key)</td></tr>
+          <tr><td><code>min</code> / <code>max</code> / <code>step</code></td><td>Khoảng của thanh kéo (int / float; vec2 / vec3 áp cho từng trục)</td></tr>
+          <tr><td><code>options</code></td><td>Danh sách lựa chọn cho <code>enum</code></td></tr>
+          <tr><td><code>hint</code></td><td>Chữ gợi ý nhỏ</td></tr>
+          <tr><td><code>maxKB</code></td><td>Giới hạn dung lượng file (image / spine / model)</td></tr>
+          <tr><td><code>reload</code></td><td><code>true</code> = game chỉ đọc lúc khởi động → đổi là tool chạy lại game</td></tr>
+        </table></div>
+        <div class="note tip"><b>Chạy độc lập:</b> không có tool thì mọi hàm <code>get…</code> trả về giá trị mặc định → game chạy y như cũ.</div>
+      </section>
+
+      <section id="d-cocos-int">
+        <h2><span class="n">🔢</span>Số nguyên <code>int</code></h2>
+        <ol class="steps">
+          <li><b>Khai báo + nghe thay đổi</b>
+<pre><code>@property shootDmg = 3;
+
+onLoad() {
     PlayableConfig.declare('shootDmg', 'int', this.shootDmg,
         { group: 'Player', label: 'Shoot Dmg', min: 1, max: 10, step: 1 });
     PlayableConfig.on('shootDmg', () =&gt; this.onShootDmgChanged(), this);
-}</code></pre>
-      <h3>Bước 4 — Đọc giá trị</h3>
-      <p class="muted">Thay mọi chỗ đang dùng <code>this.shootDmg</code> bằng getter:</p>
+}</code></pre></li>
+          <li><b>Đọc giá trị</b><span class="muted">Thay mọi chỗ đang dùng <code>this.shootDmg</code> bằng getter:</span>
 <pre><code>getShootDmg() {
-    return Math.max(1, PlayableConfig.getInt('shootDmg', this.shootDmg,
-        { group: 'Player', label: 'Shoot Dmg', min: 1, max: 10, step: 1 }));
-}</code></pre>
-      <h3>Bước 5 — Huỷ listener</h3>
-      <p class="muted">Trong <code>onDestroy()</code>:</p>
-<pre><code>onDestroy() { PlayableConfig.off(this); }</code></pre>
-      <h3>Các hàm khác</h3>
-<pre><code>PlayableConfig.getNumber('speed', this.speed, { group: 'Player', min: 0, max: 20, step: 0.1 });
-PlayableConfig.getBool('showTutorial', true, { group: 'Gameplay' });
-PlayableConfig.getString('ctaColor', '#ffcc00', { group: 'UI', type: 'color' });</code></pre>
-    </section>
+    return Math.max(1, PlayableConfig.getInt('shootDmg', this.shootDmg));
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>onDestroy() { PlayableConfig.off(this); }</code></pre></li>
+        </ol>
+      </section>
 
-    <section id="d-cocos-image">
-      <h2><span class="n">2</span>Thay ảnh</h2>
-      <h3>Ảnh UI — không cần code</h3>
-      <p class="muted">Chọn node có Sprite → <b>Add Component › Playable/PlayableImage</b> → điền:</p>
+      <section id="d-cocos-float">
+        <h2><span class="n">📏</span>Số thực <code>float</code></h2>
+        <p class="muted">Giá trị đọc mỗi frame → lưu vào biến, chỉ đọc lại khi tool đổi.</p>
+        <ol class="steps">
+          <li><b>Khai báo + nghe thay đổi</b>
+<pre><code>@property speed = 5;
+private curSpeed = 5;
+
+onLoad() {
+    PlayableConfig.declare('speed', 'float', this.speed,
+        { group: 'Player', label: 'Tốc độ', min: 0, max: 20, step: 0.1 });
+    this.readSpeed();
+    PlayableConfig.on('speed', () =&gt; this.readSpeed(), this);
+}
+
+readSpeed() { this.curSpeed = PlayableConfig.getNumber('speed', this.speed); }</code></pre></li>
+          <li><b>Dùng</b>
+<pre><code>update(dt: number) {
+    this.node.setPosition(this.node.position.x + this.curSpeed * dt, this.node.position.y);
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>onDestroy() { PlayableConfig.off(this); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-cocos-bool">
+        <h2><span class="n">☑</span>Bật / tắt <code>bool</code></h2>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>@property(Node) tutorial: Node = null;
+
+onLoad() {
+    PlayableConfig.declare('showTutorial', 'bool', true, { group: 'Gameplay', label: 'Hiện tutorial' });
+    this.applyTutorial();
+    PlayableConfig.on('showTutorial', () =&gt; this.applyTutorial(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b>
+<pre><code>applyTutorial() {
+    this.tutorial.active = PlayableConfig.getBool('showTutorial', true);
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>onDestroy() { PlayableConfig.off(this); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-cocos-string">
+        <h2><span class="n">🔤</span>Chữ <code>string</code></h2>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>@property(Label) ctaLabel: Label = null;
+
+onLoad() {
+    PlayableConfig.declare('ctaText', 'string', 'PLAY NOW', { group: 'UI', label: 'Chữ nút CTA' });
+    this.applyText();
+    PlayableConfig.on('ctaText', () =&gt; this.applyText(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b>
+<pre><code>applyText() {
+    this.ctaLabel.string = PlayableConfig.getString('ctaText', 'PLAY NOW');
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>onDestroy() { PlayableConfig.off(this); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-cocos-color">
+        <h2><span class="n">🎨</span>Màu <code>color</code></h2>
+        <p class="muted">Giá trị là chuỗi <code>#rrggbb</code>, đọc bằng <code>getString</code>.</p>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>import { Color, Sprite } from 'cc';
+
+@property(Sprite) ctaBg: Sprite = null;
+
+onLoad() {
+    PlayableConfig.declare('ctaColor', 'color', '#ffcc00', { group: 'UI', label: 'Màu nút CTA' });
+    this.applyColor();
+    PlayableConfig.on('ctaColor', () =&gt; this.applyColor(), this);
+}</code></pre></li>
+          <li><b>Đọc + đổi sang Color</b>
+<pre><code>applyColor() {
+    const hex = PlayableConfig.getString('ctaColor', '#ffcc00');
+    this.ctaBg.color = new Color().fromHEX(hex);
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>onDestroy() { PlayableConfig.off(this); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-cocos-enum">
+        <h2><span class="n">🔽</span>Lựa chọn <code>enum</code> <span class="badge new">mới · 1.2.0</span></h2>
+        <p class="muted">Tool hiện dropdown. Có 2 cách: enum TypeScript (khuyên dùng khi đã có enum trong code) hoặc danh sách chuỗi.</p>
+        <h3>Cách A — enum TypeScript / <code>cc.Enum</code></h3>
+        <ol class="steps">
+          <li><b>Khai báo enum + biến Inspector</b>
+<pre><code>import { _decorator, Component, Enum } from 'cc';
+
+export enum Difficulty { Easy, Normal, Hard }
+
+@property({ type: Enum(Difficulty) }) difficulty = Difficulty.Normal;</code></pre></li>
+          <li><b>Đọc giá trị</b><span class="muted"><code>getEnumOf</code> tự lấy tên các phần tử làm dropdown, trả về đúng giá trị enum:</span>
+<pre><code>applyDifficulty() {
+    const d = PlayableConfig.getEnumOf('difficulty', Difficulty, this.difficulty,
+        { group: 'Gameplay', label: 'Độ khó' });
+    switch (d) {
+        case Difficulty.Easy:   this.enemyHp = 2; break;
+        case Difficulty.Normal: this.enemyHp = 4; break;
+        case Difficulty.Hard:   this.enemyHp = 8; break;
+    }
+}</code></pre></li>
+          <li><b>Gọi trong onLoad + nghe thay đổi</b>
+<pre><code>onLoad() {
+    this.applyDifficulty();   // lần gọi đầu cũng là khai báo cho tool
+    PlayableConfig.on('difficulty', () =&gt; this.applyDifficulty(), this);
+}
+onDestroy() { PlayableConfig.off(this); }</code></pre></li>
+        </ol>
+        <h3>Cách B — danh sách chuỗi</h3>
+        <ol class="steps">
+          <li><b>Khai báo</b><span class="muted"><code>options</code> là chuỗi, hoặc <code>{ value, label }</code> nếu muốn tên hiển thị khác giá trị:</span>
+<pre><code>const SKINS = [
+    { value: 'red',  label: 'Đỏ' },
+    { value: 'blue', label: 'Xanh' },
+    { value: 'gold', label: 'Vàng' },
+];
+
+onLoad() {
+    PlayableConfig.declare('heroSkin', 'enum', 'red', { group: 'UI', label: 'Skin hero', options: SKINS });
+    this.applySkin();
+    PlayableConfig.on('heroSkin', () =&gt; this.applySkin(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b><span class="muted">Trả về <code>value</code> đang chọn; giá trị lạ (không có trong options) → trả về mặc định:</span>
+<pre><code>applySkin() {
+    const skin = PlayableConfig.getEnum('heroSkin', 'red', SKINS);
+    this.skeleton.setSkin(skin);
+}</code></pre></li>
+        </ol>
+        <div class="note tip"><b>Chỉ đọc lúc bắt đầu?</b> Thêm <code>reload: true</code> vào meta (vd chọn level, chọn map) → đổi trên tool là game chạy lại từ đầu.</div>
+      </section>
+
+      <section id="d-cocos-vec">
+        <h2><span class="n">📐</span>Vector <code>vec2</code> / <code>vec3</code> <span class="badge new">mới · 1.2.0</span></h2>
+        <p class="muted">Tool hiện 1 thanh kéo cho mỗi trục. <code>min</code> / <code>max</code> / <code>step</code> áp chung cho mọi trục. Hàm trả về <code>Vec2</code> / <code>Vec3</code> mới.</p>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>import { Vec2, Vec3 } from 'cc';
+
+@property(Node) ctaBtn: Node = null;
+@property(Node) hero: Node = null;
+private ctaPos = new Vec3();
+private heroScale = new Vec3(1, 1, 1);
+
+onLoad() {
+    this.ctaPos = this.ctaBtn.position.clone();
+    this.heroScale = this.hero.scale.clone();
+    PlayableConfig.declare('ctaOffset', 'vec2', new Vec2(0, 0),
+        { group: 'UI', label: 'Lệch nút CTA', min: -300, max: 300, step: 1 });
+    PlayableConfig.declare('heroScale', 'vec3', this.heroScale,
+        { group: 'Player', label: 'Scale hero', min: 0.1, max: 3, step: 0.01 });
+    this.applyVec();
+    PlayableConfig.on('ctaOffset', () =&gt; this.applyVec(), this);
+    PlayableConfig.on('heroScale', () =&gt; this.applyVec(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b>
+<pre><code>applyVec() {
+    const off = PlayableConfig.getVec2('ctaOffset', Vec2.ZERO);
+    this.ctaBtn.setPosition(this.ctaPos.x + off.x, this.ctaPos.y + off.y, this.ctaPos.z);
+    this.hero.setScale(PlayableConfig.getVec3('heroScale', this.heroScale));
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>onDestroy() { PlayableConfig.off(this); }</code></pre></li>
+        </ol>
+        <div class="note tip"><b>Mẹo:</b> trục cần khoảng khác nhau (vd X ±300, Z 0–1) → tách thành 2 key, hoặc dùng <code>float</code> riêng cho trục đó.</div>
+      </section>
+
+      <section id="d-cocos-array">
+        <h2><span class="n">🔢</span>Mảng số</h2>
+        <p class="muted">Cocos không có hàm mảng riêng: mỗi phần tử 1 key <code>key_1</code>, <code>key_2</code>… Khai báo hết trong <code>onLoad</code> để tool hiện đủ ngay cả đợt chưa tới.</p>
+        <ol class="steps">
+          <li><b>Khai báo mọi phần tử</b>
+<pre><code>@property([CCInteger]) waveHp: number[] = [3, 5, 8];
+
+onLoad() {
+    this.waveHp.forEach((hp, i) =&gt;
+        PlayableConfig.declare(`waveHp_${i + 1}`, 'int', hp,
+            { group: 'Enemy', label: `Wave ${i + 1} HP`, min: 1, max: 50, step: 1 }));
+}</code></pre></li>
+          <li><b>Đọc khi tới đợt</b>
+<pre><code>getWaveHp(i: number) {
+    return PlayableConfig.getInt(`waveHp_${i + 1}`, this.waveHp[i]);
+}</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-cocos-image">
+        <h2><span class="n">🖼</span>Ảnh UI <code>image</code></h2>
+        <ol class="steps">
+          <li><b>Gắn component — không cần code</b><span class="muted">Chọn node có Sprite → <b>Add Component › Playable/PlayableImage</b> → điền:</span>
 <pre><code>paramKey : CTAIcon
 sizeMode : FitInside   // FitInside | Stretch | ImageSize</code></pre>
-      <h3>Ảnh trên node ẩn lúc đầu (vd màn CTA)</h3>
-      <p class="muted">Thêm vào <code>preview.config.json</code>, kéo file này vào trang tool:</p>
-<pre><code>{
-  "params": [
-    { "key": "CTAIcon", "group": "UI", "label": "CTA Icon",
-      "type": "image", "default": "", "maxKB": 2048 }
-  ]
-}</code></pre>
-    </section>
+            <span class="muted">Nhiều node dùng chung 1 <code>paramKey</code> (vd 10 node nền) → đổi 1 lần, tất cả cùng đổi.</span></li>
+          <li><b>Node ẩn lúc đầu (vd màn CTA)</b><span class="muted">Component chỉ báo lên tool khi node bật. Khai báo key trong <a href="#d-cocos-config"><code>preview.config.json</code></a> để tool hiện ô ngay:</span>
+<pre><code>{ "key": "CTAIcon", "group": "UI", "label": "CTA Icon", "type": "image", "default": "", "maxKB": 2048 }</code></pre></li>
+        </ol>
+      </section>
 
-    <section id="d-cocos-spine">
-      <h2><span class="n">3</span>Thay Spine</h2>
-      <p class="muted">Mẫu theo <code>RenderMap.ts</code> (SpaceShooter). Editor gửi chuỗi JSON <code>{ name, json, atlas, textures: { tênPage: dataURL } }</code>, game tự dựng <code>sp.SkeletonData</code>.</p>
+      <section id="d-cocos-volume">
+        <h2><span class="n">🔊</span>Âm lượng</h2>
+        <p class="muted">Cocos chưa thay được file âm thanh — chỉ chỉnh âm lượng bằng <code>float</code>.</p>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>@property(AudioSource) bgm: AudioSource = null;
+private bgmVol = 1;
 
-      <h3>Bước 1 — Import + biến</h3>
-      <p class="muted">Đầu file và trong class của component quản lý spine:</p>
+onLoad() {
+    this.bgmVol = this.bgm.volume;
+    PlayableConfig.declare('bgmVolume', 'float', this.bgmVol,
+        { group: 'Audio', label: 'Âm lượng nhạc nền', min: 0, max: 1, step: 0.05 });
+    this.applyVolume();
+    PlayableConfig.on('bgmVolume', () =&gt; this.applyVolume(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b>
+<pre><code>applyVolume() { this.bgm.volume = PlayableConfig.getNumber('bgmVolume', this.bgmVol); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-cocos-builtin">
+        <h2><span class="n">⏳</span>Logo splash</h2>
+        <p>Không cần code. Tool tự thêm ô <b>Ảnh Preloader (splash logo)</b> vào nhóm UI. Điều kiện: <b>Project Settings › Splash Screen</b> dùng logo <b>custom</b> (không phải logo mặc định của Cocos).</p>
+      </section>
+
+      <section id="d-cocos-spine">
+        <h2><span class="n">💃</span>Spine <code>spine</code></h2>
+        <p class="muted">Mẫu theo <code>RenderMap.ts</code> (SpaceShooter). Editor gửi chuỗi JSON <code>{ name, json, atlas, textures: { tênPage: dataURL } }</code>, game tự dựng <code>sp.SkeletonData</code>.</p>
+        <ol class="steps">
+          <li><b>Import + biến</b><span class="muted">Đầu file và trong class của component quản lý spine:</span>
 <pre><code>import { _decorator, Component, sp, Texture2D, ImageAsset, assetManager } from 'cc';
 import { PlayableConfig } from '../Playable/PlayableConfig';
 
@@ -458,10 +733,8 @@ private origAnim = '';
 private customSkeleton: sp.SkeletonData = null;
 private customTextures: Texture2D[] = [];
 private customRaw = '';
-private customAnims: string[] = [];</code></pre>
-
-      <h3>Bước 2 — Khai báo</h3>
-      <p class="muted">Trong <code>onLoad()</code>:</p>
+private customAnims: string[] = [];</code></pre></li>
+          <li><b>Khai báo</b><span class="muted">Trong <code>onLoad()</code>:</span>
 <pre><code>onLoad() {
     this.origSkeleton = this.skeleton.skeletonData;
     this.origAnim = (this.skeleton as any).defaultAnimation || this.skeleton.animation || '';
@@ -474,10 +747,8 @@ private customAnims: string[] = [];</code></pre>
 onDestroy() {
     PlayableConfig.off(this);
     this.releaseCustomSpine();
-}</code></pre>
-
-      <h3>Bước 3 — Nạp spine mới</h3>
-      <p class="muted">Thêm vào class:</p>
+}</code></pre></li>
+          <li><b>Nạp spine mới</b><span class="muted">Thêm vào class:</span>
 <pre><code>loadCustomSpine(done?: () =&gt; void) {
     const raw = PlayableConfig.getString('heroSpine', '');
     if (raw === this.customRaw) { done?.(); return; }
@@ -529,9 +800,8 @@ releaseCustomSpine() {
     if (sd) { this.applySpine(); sd.destroy(); }  // trả về spine gốc trước khi huỷ
     this.customTextures.forEach(t =&gt; t?.isValid &amp;&amp; t.destroy());
     this.customTextures = [];
-}</code></pre>
-
-      <h3>Bước 4 — Áp spine + animation</h3>
+}</code></pre></li>
+          <li><b>Áp spine + animation</b>
 <pre><code>applySpine() {
     const sk = this.skeleton;
     if (!sk || !sk.isValid) return;
@@ -543,39 +813,31 @@ releaseCustomSpine() {
     sk.skeletonData = this.customSkeleton || this.origSkeleton;
     if (anim) sk.setAnimation(0, anim, true);
 }</code></pre>
-      <p class="muted">Nhiều node cùng spine (vd quái clone từ node mẫu): áp lên node mẫu + duyệt mọi node đang sống, như <code>RenderMap.applySpineToAll()</code>.</p>
-
-      <h3>Bước 5 — Đợi nạp xong mới bắt đầu game</h3>
-      <p class="muted">Ở chỗ bắt đầu màn / spawn đợt đầu (vd <code>EnemyManager256.start</code>):</p>
+            <span class="muted">Nhiều node cùng spine (vd quái clone từ node mẫu): áp lên node mẫu + duyệt mọi node đang sống, như <code>RenderMap.applySpineToAll()</code>.</span></li>
+          <li><b>Đợi nạp xong mới bắt đầu game</b><span class="muted">Ở chỗ bắt đầu màn / spawn đợt đầu (vd <code>EnemyManager256.start</code>):</span>
 <pre><code>this.loadCustomSpine(() =&gt; {
     this.applySpine();
     this.startWave(0);
-});</code></pre>
-    </section>
+});</code></pre></li>
+        </ol>
+      </section>
 
-    <section id="d-cocos-model">
-      <h2><span class="n">4</span>Thay model 3D + map level (JSON)</h2>
-      <p class="muted">Mẫu: ThreadJam <code>assets/scripts/RuntimeLevelModel.ts</code>. Tool gửi model dạng data URL GLB (đã tự chuyển từ .fbx), JSON dạng chuỗi.</p>
-
-      <h3>Bước 1 — Khai báo + đọc</h3>
-      <p class="muted">Trong hàm chạy <b>đồng bộ, trước khi dựng level</b> (vd <code>RuntimeLevelModel.prepare()</code>):</p>
+      <section id="d-cocos-model">
+        <h2><span class="n">🧊</span>Model 3D <code>model</code> + map level <code>json</code></h2>
+        <p class="muted">Mẫu: ThreadJam <code>assets/scripts/RuntimeLevelModel.ts</code>. Tool gửi model dạng data URL GLB (đã tự chuyển từ .fbx), JSON dạng chuỗi. Hai loại này luôn reload game khi đổi.</p>
+        <ol class="steps">
+          <li><b>Khai báo + đọc</b><span class="muted">Trong hàm chạy <b>đồng bộ, trước khi dựng level</b> (vd <code>RuntimeLevelModel.prepare()</code>):</span>
 <pre><code>PlayableConfig.declare('levelModel', 'model', '', { group: 'Level', label: 'Model (.fbx / .glb)', maxKB: 8192 });
 PlayableConfig.declare('levelPieceJson', 'json', '', { group: 'Level', label: 'J_piece_list.json' });
 
 const modelUrl = PlayableConfig.getString('levelModel', '');     // '' = model gốc trong scene
-const pieceStr = PlayableConfig.getString('levelPieceJson', ''); // '' = JSON gốc</code></pre>
-
-      <h3>Bước 2 — Gọi trước khi dựng level</h3>
-      <p class="muted">Trong <code>GameManager</code>:</p>
+const pieceStr = PlayableConfig.getString('levelPieceJson', ''); // '' = JSON gốc</code></pre></li>
+          <li><b>Gọi trước khi dựng level</b><span class="muted">Trong <code>GameManager</code>:</span>
 <pre><code>RuntimeLevelModel.prepare();
-LevelController.instance.Init();</code></pre>
-
-      <h3>Bước 3 — Game đọc JSON mới</h3>
-      <p class="muted">Ở chỗ đang đọc <code>JsonAsset</code> (vd <code>LevelController</code>):</p>
-<pre><code>const obj = RuntimeLevelModel.pieceData ?? this.dataPieceJson.json;</code></pre>
-
-      <h3>Bước 4 — Dựng model từ GLB</h3>
-      <p class="muted">Copy <code>parseGlb</code>, <code>dataUrlToBuffer</code>, <code>createPieceMesh</code> từ <code>RuntimeLevelModel.ts</code>. Mỗi mesh = clone piece mẫu trong scene rồi thay mesh:</p>
+LevelController.instance.Init();</code></pre></li>
+          <li><b>Game đọc JSON mới</b><span class="muted">Ở chỗ đang đọc <code>JsonAsset</code> (vd <code>LevelController</code>):</span>
+<pre><code>const obj = RuntimeLevelModel.pieceData ?? this.dataPieceJson.json;</code></pre></li>
+          <li><b>Dựng model từ GLB</b><span class="muted">Copy <code>parseGlb</code>, <code>dataUrlToBuffer</code>, <code>createPieceMesh</code> từ <code>RuntimeLevelModel.ts</code>. Mỗi mesh = clone piece mẫu trong scene rồi thay mesh:</span>
 <pre><code>const nodes = parseGlb(dataUrlToBuffer(modelUrl)); // [{ name, world, positions, normals, uvs, indices }]
 const q = new Quat(), t = new Vec3(), sc = new Vec3();
 for (const n of nodes) {
@@ -589,77 +851,348 @@ for (const n of nodes) {
     node.setRTS(q, t, sc);
     newRoot.addChild(node);
 }
-oldRoot.destroy();</code></pre>
-
-      <h3>Bước 5 — Thông số đặt model</h3>
-      <p class="muted">Chỉnh được khi đang chơi → <code>on()</code>; chỉ đọc lúc khởi động → <code>reload: true</code>:</p>
+oldRoot.destroy();</code></pre></li>
+          <li><b>Thông số đặt model</b><span class="muted">Chỉnh được khi đang chơi → <code>on()</code>; chỉ đọc lúc khởi động → <code>reload: true</code>:</span>
 <pre><code>PlayableConfig.declare('modelScale', 'float', 1, { group: 'Level', label: 'Scale model', min: 0.1, max: 5, step: 0.01 });
 PlayableConfig.on('modelScale', () =&gt; this.applyTransform(), RuntimeLevelModel);
 
-PlayableConfig.declare('fadeAxis', 'int', 2, { group: 'Level', label: 'Trục fade', min: 0, max: 2, step: 1, reload: true });</code></pre>
-    </section>
+PlayableConfig.declare('fadeAxis', 'int', 2, { group: 'Level', label: 'Trục fade', min: 0, max: 2, step: 1, reload: true });</code></pre></li>
+        </ol>
+      </section>
 
-    <!-- ---------------- UNITY ---------------- -->
-    <div class="platform" id="d-unity"><span>⬛</span>Unity (Luna) <small>C#</small></div>
+      <section id="d-cocos-config">
+        <h2><span class="n">📄</span><code>preview.config.json</code></h2>
+        <p class="muted">Không bắt buộc. Dùng để đặt tên game, thứ tự nhóm, hoặc khai báo key mà game không tự báo được (node ẩn). Gửi file này cho người dùng tool, họ kéo vào trang.</p>
+<pre><code>{
+  "title": "Space Shooter",
+  "exportName": "SpaceShooter_v2",
+  "groups": [
+    { "group": "UI", "icon": "🖼", "desc": "Thay ảnh UI" },
+    { "group": "Gameplay", "icon": "🎮", "desc": "Thông số chơi" }
+  ],
+  "params": [
+    { "key": "CTAIcon", "group": "UI", "label": "CTA Icon", "type": "image", "default": "", "maxKB": 2048 },
+    { "key": "difficulty", "group": "Gameplay", "label": "Độ khó", "type": "enum",
+      "default": "Normal", "options": ["Easy", "Normal", "Hard"] },
+    { "key": "heroScale", "group": "Player", "label": "Scale hero", "type": "vec3",
+      "default": "1,1,1", "min": 0.1, "max": 3, "step": 0.01 }
+  ]
+}</code></pre>
+        <p class="muted"><code>default</code> của <code>vec2</code> / <code>vec3</code> viết dạng chuỗi <code>"x,y"</code> / <code>"x,y,z"</code> (cũng nhận mảng <code>[1, 1, 1]</code>).</p>
+      </section>
+    </div>
 
-    <section id="d-unity-param">
-      <h2><span class="n">1</span>Thêm thông số</h2>
-      <h3>Bước 1 — Cài thư viện</h3>
-      <p class="muted">Chạy ở thư mục gốc project, tự copy vào <code>Assets/Scripts/Playable/</code> (không cần <code>using</code>). Cập nhật cũng chạy lại lệnh này:</p>
+    <!-- ================================ UNITY ================================ -->
+    <div class="eng" id="eng-unity" hidden>
+      <div class="platform"><span>⬛</span>Unity (Luna) <small>C# · PlayableConfig 1.1.0</small></div>
+      <div class="toc">
+        <a href="#d-unity-setup">Cài đặt</a><a href="#d-unity-rule">Quy tắc chung</a>
+        <a href="#d-unity-int">int</a><a href="#d-unity-float">float</a><a href="#d-unity-bool">bool</a><a href="#d-unity-string">string</a>
+        <a href="#d-unity-color">color</a><a href="#d-unity-enum">enum</a><a href="#d-unity-vec">vec2 / vec3</a><a href="#d-unity-array">Mảng</a>
+        <a href="#d-unity-image">Ảnh</a><a href="#d-unity-audio">Âm thanh</a><a href="#d-unity-auto">Tự động</a>
+        <a href="#d-unity-config">preview.config.json</a><a href="#d-unity-no">Chưa hỗ trợ</a>
+      </div>
+
+      <section id="d-unity-setup">
+        <h2><span class="n">0</span>Cài đặt</h2>
+        <ol class="steps">
+          <li><b>Cài thư viện</b><span class="muted">Chạy ở thư mục gốc project, tự copy vào <code>Assets/Scripts/Playable/</code>. Cập nhật cũng chạy lại lệnh này:</span>
 <pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig</code></pre>
-      <p class="muted">Kiểm tra có bản mới:</p>
+            <span class="muted">Kiểm tra có bản mới:</span>
 <pre class="cmd"><code>npx github:Gaku20THCenturyboy/HtmlVariantsConfig check</code></pre>
-      <p class="muted">Hoặc copy tay <code>unity/Playable/</code> (kèm <code>.meta</code>) vào <code>Assets/Scripts/Playable/</code>:</p>
-      <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/unity/Playable" target="_blank" rel="noopener">📁 unity/Playable trên GitHub</a>
-      <h3>Bước 2 — Khai báo + nghe thay đổi</h3>
-      <p class="muted">Trong <code>Awake()</code>:</p>
-<pre><code>void Awake() {
+            <span class="muted">Hoặc copy tay <code>unity/Playable/</code> (kèm <code>.meta</code>) vào <code>Assets/Scripts/Playable/</code>:</span><br>
+            <a class="folder-btn" href="https://github.com/Gaku20THCenturyboy/HtmlVariantsConfig/tree/main/unity/Playable" target="_blank" rel="noopener">📁 unity/Playable trên GitHub</a></li>
+          <li><b>Dùng ngay</b><span class="muted"><code>PlayableConfig</code> và <code>ParamMeta</code> nằm ở namespace gốc — không cần <code>using</code>.</span></li>
+        </ol>
+      </section>
+
+      <section id="d-unity-rule">
+        <h2><span class="n">1</span>Quy tắc chung</h2>
+        <p>Mọi thông số đều theo 4 bước giống nhau. Các mục bên dưới chỉ khác hàm đọc và <code>type</code>.</p>
+        <div class="tbl"><table>
+          <tr><th>Bước</th><th>Hàm</th><th>Làm ở đâu</th></tr>
+          <tr><td>1. Khai báo</td><td><code>PlayableConfig.Declare(key, type, def, meta)</code></td><td><code>Awake()</code> — để tool hiện ô ngay khi game mở</td></tr>
+          <tr><td>2. Đọc giá trị</td><td><code>GetInt / GetNumber / GetBool / GetString / GetColor / GetEnum / GetVector2 / GetVector3</code></td><td>Thay mọi chỗ đang dùng field Inspector</td></tr>
+          <tr><td>3. Nghe thay đổi</td><td><code>PlayableConfig.On(key, k =&gt; …, this)</code></td><td><code>Awake()</code> — cho Live update</td></tr>
+          <tr><td>4. Huỷ listener</td><td><code>PlayableConfig.Off(this)</code></td><td><code>OnDestroy()</code> — <b>bắt buộc</b></td></tr>
+        </table></div>
+        <h3><code>ParamMeta</code></h3>
+<pre><code>new ParamMeta("Player")                          // group
+new ParamMeta("Player", "Shoot Dmg")             // group, label
+new ParamMeta("Player", "Shoot Dmg", 1, 10, 1)   // group, label, min, max, step
+new ParamMeta("Gameplay", "Level") { reload = true }                 // đổi là chạy lại game
+new ParamMeta("UI", "Skin") { options = new[] { "Red", "Blue" } }    // dropdown
+new ParamMeta("UI", "CTA Icon") { maxKB = 2048, hint = "ảnh 512x512" }</code></pre>
+        <div class="note tip"><b>Chạy trong Unity Editor:</b> mọi hàm <code>Get…</code> trả về giá trị mặc định → game chạy y như cũ. Chỉ build Luna mới đọc từ tool.</div>
+      </section>
+
+      <section id="d-unity-int">
+        <h2><span class="n">🔢</span>Số nguyên <code>int</code></h2>
+        <ol class="steps">
+          <li><b>Khai báo + nghe thay đổi</b>
+<pre><code>public int shootDmg = 3;
+
+void Awake() {
     PlayableConfig.Declare("shootDmg", "int", shootDmg,
         new ParamMeta("Player", "Shoot Dmg", 1, 10, 1));
     PlayableConfig.On("shootDmg", k =&gt; OnShootDmgChanged(), this);
-}</code></pre>
-      <h3>Bước 3 — Đọc giá trị</h3>
-      <p class="muted">Thay mọi chỗ đang dùng <code>shootDmg</code> bằng getter:</p>
+}</code></pre></li>
+          <li><b>Đọc giá trị</b><span class="muted">Thay mọi chỗ đang dùng <code>shootDmg</code> bằng getter:</span>
 <pre><code>int GetShootDmg() {
-    return Mathf.Max(1, PlayableConfig.GetInt("shootDmg", shootDmg,
-        new ParamMeta("Player", "Shoot Dmg", 1, 10, 1)));
-}</code></pre>
-      <h3>Bước 4 — Huỷ listener</h3>
-      <p class="muted">Trong <code>OnDestroy()</code>:</p>
-<pre><code>void OnDestroy() { PlayableConfig.Off(this); }</code></pre>
-      <h3>Các hàm khác</h3>
-<pre><code>PlayableConfig.GetNumber("speed", speed, new ParamMeta("Player", "Speed", 0, 20, 0.1f));
-PlayableConfig.GetBool("showTutorial", true, new ParamMeta("Gameplay"));
-PlayableConfig.GetString("title", "Play now!", new ParamMeta("UI"));
-PlayableConfig.GetColor("ctaColor", Color.yellow, new ParamMeta("UI"));</code></pre>
-    </section>
+    return Mathf.Max(1, PlayableConfig.GetInt("shootDmg", shootDmg));
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>void OnDestroy() { PlayableConfig.Off(this); }</code></pre></li>
+        </ol>
+      </section>
 
-    <section id="d-unity-image">
-      <h2><span class="n">2</span>Thay ảnh &amp; âm thanh</h2>
-      <h3>Thay hẳn ảnh / âm thanh gốc</h3>
-      <p class="muted">Script gắn vào GameObject <b>luôn bật</b> trong scene, gọi trong <code>Start()</code>:</p>
+      <section id="d-unity-float">
+        <h2><span class="n">📏</span>Số thực <code>float</code></h2>
+        <p class="muted">Giá trị dùng mỗi frame → lưu vào biến, chỉ đọc lại khi tool đổi.</p>
+        <ol class="steps">
+          <li><b>Khai báo + nghe thay đổi</b>
+<pre><code>public float speed = 5f;
+float curSpeed;
+
+void Awake() {
+    PlayableConfig.Declare("speed", "float", speed,
+        new ParamMeta("Player", "Tốc độ", 0, 20, 0.1f));
+    ReadSpeed();
+    PlayableConfig.On("speed", k =&gt; ReadSpeed(), this);
+}
+
+void ReadSpeed() { curSpeed = PlayableConfig.GetNumber("speed", speed); }</code></pre></li>
+          <li><b>Dùng</b>
+<pre><code>void Update() { transform.Translate(Vector3.right * curSpeed * Time.deltaTime); }</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>void OnDestroy() { PlayableConfig.Off(this); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-unity-bool">
+        <h2><span class="n">☑</span>Bật / tắt <code>bool</code></h2>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>public GameObject tutorial;
+
+void Awake() {
+    PlayableConfig.Declare("showTutorial", "bool", true, new ParamMeta("Gameplay", "Hiện tutorial"));
+    ApplyTutorial();
+    PlayableConfig.On("showTutorial", k =&gt; ApplyTutorial(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b>
+<pre><code>void ApplyTutorial() {
+    tutorial.SetActive(PlayableConfig.GetBool("showTutorial", true));
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>void OnDestroy() { PlayableConfig.Off(this); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-unity-string">
+        <h2><span class="n">🔤</span>Chữ <code>string</code></h2>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>public Text ctaLabel;   // hoặc TMP_Text
+
+void Awake() {
+    PlayableConfig.Declare("ctaText", "string", "PLAY NOW", new ParamMeta("UI", "Chữ nút CTA"));
+    ApplyText();
+    PlayableConfig.On("ctaText", k =&gt; ApplyText(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b>
+<pre><code>void ApplyText() {
+    ctaLabel.text = PlayableConfig.GetString("ctaText", "PLAY NOW");
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>void OnDestroy() { PlayableConfig.Off(this); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-unity-color">
+        <h2><span class="n">🎨</span>Màu <code>color</code></h2>
+        <p class="muted"><code>GetColor</code> tự khai báo <code>type = "color"</code> và đổi <code>#rrggbb</code> sang <code>Color</code> (giữ alpha của giá trị mặc định).</p>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>public Image ctaBg;
+public Color ctaColor = Color.yellow;
+
+void Awake() {
+    ApplyColor();   // lần gọi đầu cũng là khai báo cho tool
+    PlayableConfig.On("ctaColor", k =&gt; ApplyColor(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b>
+<pre><code>void ApplyColor() {
+    ctaBg.color = PlayableConfig.GetColor("ctaColor", ctaColor, new ParamMeta("UI", "Màu nút CTA"));
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>void OnDestroy() { PlayableConfig.Off(this); }</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-unity-enum">
+        <h2><span class="n">🔽</span>Lựa chọn <code>enum</code> <span class="badge new">mới · 1.1.0</span></h2>
+        <p class="muted">Tool hiện dropdown. Có 2 cách: enum C# (khuyên dùng khi đã có enum trong code) hoặc danh sách chuỗi.</p>
+        <h3>Cách A — enum C#</h3>
+        <ol class="steps">
+          <li><b>Khai báo enum + field Inspector</b>
+<pre><code>public enum Difficulty { Easy, Normal, Hard }
+
+public Difficulty difficulty = Difficulty.Normal;</code></pre></li>
+          <li><b>Đọc giá trị</b><span class="muted"><code>GetEnum&lt;T&gt;</code> tự lấy tên các phần tử làm dropdown, trả về đúng giá trị enum:</span>
+<pre><code>void ApplyDifficulty() {
+    Difficulty d = PlayableConfig.GetEnum("difficulty", difficulty, new ParamMeta("Gameplay", "Độ khó"));
+    switch (d) {
+        case Difficulty.Easy:   enemyHp = 2; break;
+        case Difficulty.Normal: enemyHp = 4; break;
+        case Difficulty.Hard:   enemyHp = 8; break;
+    }
+}</code></pre></li>
+          <li><b>Gọi trong Awake + nghe thay đổi</b>
+<pre><code>void Awake() {
+    ApplyDifficulty();   // lần gọi đầu cũng là khai báo cho tool
+    PlayableConfig.On("difficulty", k =&gt; ApplyDifficulty(), this);
+}
+void OnDestroy() { PlayableConfig.Off(this); }</code></pre></li>
+        </ol>
+        <h3>Cách B — danh sách chuỗi</h3>
+        <ol class="steps">
+          <li><b>Khai báo</b>
+<pre><code>static readonly string[] SKINS = { "Red", "Blue", "Gold" };
+
+void Awake() {
+    PlayableConfig.Declare("heroSkin", "enum", "Red",
+        new ParamMeta("UI", "Skin hero") { options = SKINS });
+    ApplySkin();
+    PlayableConfig.On("heroSkin", k =&gt; ApplySkin(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b><span class="muted">Giá trị lạ (không có trong options) → trả về mặc định:</span>
+<pre><code>void ApplySkin() {
+    string skin = PlayableConfig.GetEnum("heroSkin", "Red", SKINS);
+    heroRenderer.sprite = skin == "Blue" ? blueSprite : skin == "Gold" ? goldSprite : redSprite;
+}</code></pre></li>
+        </ol>
+        <div class="note tip"><b>Chỉ đọc lúc bắt đầu?</b> Dùng <code>new ParamMeta(...) { reload = true }</code> (vd chọn level) → đổi trên tool là game chạy lại từ đầu.</div>
+      </section>
+
+      <section id="d-unity-vec">
+        <h2><span class="n">📐</span>Vector <code>vec2</code> / <code>vec3</code> <span class="badge new">mới · 1.1.0</span></h2>
+        <p class="muted">Tool hiện 1 thanh kéo cho mỗi trục. <code>min</code> / <code>max</code> / <code>step</code> trong <code>ParamMeta</code> áp chung cho mọi trục.</p>
+        <ol class="steps">
+          <li><b>Khai báo + áp ngay</b>
+<pre><code>public RectTransform ctaBtn;
+public Transform hero;
+Vector2 ctaPos;
+Vector3 heroScale;
+
+void Awake() {
+    ctaPos = ctaBtn.anchoredPosition;
+    heroScale = hero.localScale;
+    PlayableConfig.Declare("ctaOffset", "vec2", Vector2.zero,
+        new ParamMeta("UI", "Lệch nút CTA", -300, 300, 1));
+    PlayableConfig.Declare("heroScale", "vec3", heroScale,
+        new ParamMeta("Player", "Scale hero", 0.1f, 3, 0.01f));
+    ApplyVec();
+    PlayableConfig.On("ctaOffset", k =&gt; ApplyVec(), this);
+    PlayableConfig.On("heroScale", k =&gt; ApplyVec(), this);
+}</code></pre></li>
+          <li><b>Đọc giá trị</b>
+<pre><code>void ApplyVec() {
+    ctaBtn.anchoredPosition = ctaPos + PlayableConfig.GetVector2("ctaOffset", Vector2.zero);
+    hero.localScale = PlayableConfig.GetVector3("heroScale", heroScale);
+}</code></pre></li>
+          <li><b>Huỷ listener</b>
+<pre><code>void OnDestroy() { PlayableConfig.Off(this); }</code></pre></li>
+        </ol>
+        <div class="note tip"><b>Mẹo:</b> trục cần khoảng khác nhau (vd X ±300, Z 0–1) → tách thành 2 key, hoặc dùng <code>float</code> riêng cho trục đó.</div>
+      </section>
+
+      <section id="d-unity-array">
+        <h2><span class="n">🔢</span>Mảng số</h2>
+        <p class="muted">Mỗi phần tử thành 1 ô, key <code>waveHp_1</code>, <code>waveHp_2</code>… Số ô = độ dài mảng mặc định.</p>
+        <ol class="steps">
+          <li><b>Đọc cả mảng</b><span class="muted">Gọi trong <code>Awake()</code> để tool hiện đủ ô ngay:</span>
+<pre><code>public int[] waveHp = { 3, 5, 8 };
+public float[] waveDelay = { 1f, 0.8f, 0.5f };
+int[] curHp; float[] curDelay;
+
+void Awake() {
+    curHp    = PlayableConfig.GetIntArray("waveHp", waveHp, new ParamMeta("Enemy", "Wave HP", 1, 50, 1));
+    curDelay = PlayableConfig.GetNumberArray("waveDelay", waveDelay, new ParamMeta("Enemy", "Wave delay", 0, 3, 0.1f));
+}</code></pre></li>
+          <li><b>Live update</b><span class="muted">Nghe mọi key bằng <code>"*"</code> rồi đọc lại:</span>
+<pre><code>PlayableConfig.On("*", k =&gt; { if (k.StartsWith("waveHp_")) curHp = PlayableConfig.GetIntArray("waveHp", waveHp); }, this);</code></pre></li>
+        </ol>
+      </section>
+
+      <section id="d-unity-image">
+        <h2><span class="n">🖼</span>Ảnh <code>image</code></h2>
+        <h3>Cách A — thay hẳn ảnh gốc (khuyên dùng, file không nặng thêm)</h3>
+        <ol class="steps">
+          <li><b>Script trên GameObject luôn bật</b><span class="muted">Gọi trong <code>Start()</code>. Tool tìm texture gốc trong build và thay thẳng → mọi chỗ dùng texture đó đều đổi:</span>
 <pre><code>public Image cat;
 public Sprite catSprite;
-public AudioClip bgm;
 
 void Start() {
-    if (cat != null &amp;&amp; catSprite != null) cat.sprite = catSprite;
     PlayableConfig.ImageSource("catSprite", catSprite, new ParamMeta("Ảnh", "Con mèo"));
-    PlayableConfig.AudioSource("bgm", bgm, new ParamMeta("Âm thanh", "Nhạc nền"));
-}</code></pre>
-      <p class="muted">Mẫu đầy đủ: <code>unity/Playable/PlayableSourceExample.cs</code>.</p>
-      <h3>Đổi ảnh 1 object — không cần code</h3>
-      <p class="muted">Object có <code>Image</code> / <code>SpriteRenderer</code> / <code>Renderer</code> → <b>Add Component › PlayableImage</b> → điền:</p>
+    // cũng nhận: Image / SpriteRenderer / RawImage / Renderer / GameObject / Texture
+}</code></pre></li>
+          <li><b>Kiểm tra</b><span class="muted">Khi có ít nhất 1 <code>ImageSource</code>, tool chỉ hiện các ô đã khai báo (ẩn danh sách <b>Ảnh build</b>). Muốn hiện lại tất cả: <code>"lunaAssets": { "showAll": true }</code> trong config. Mẫu đầy đủ: <code>unity/Playable/PlayableSourceExample.cs</code>.</span></li>
+        </ol>
+        <h3>Cách B — đổi ảnh 1 object, không cần code</h3>
+        <ol class="steps">
+          <li><b>Gắn component</b><span class="muted">Object có <code>Image</code> / <code>SpriteRenderer</code> / <code>Renderer</code> → <b>Add Component › PlayableImage</b> → điền:</span>
 <pre><code>paramKey : CTAIcon
 group    : UI
 label    : CTA Icon
 sizeMode : FitInside   // FitInside | Stretch | ImageSize
-maxKB    : 2048</code></pre>
-      <h3>Object ẩn lúc đầu</h3>
-      <p class="muted">Khai báo key trong <code>preview.config.json</code> giống Cocos (mục 2 phía trên).</p>
-      <h3>Spine, model 3D, map level</h3>
-      <p class="muted">Unity chưa hỗ trợ.</p>
-    </section>
+maxKB    : 2048</code></pre></li>
+          <li><b>Object ẩn lúc đầu</b><span class="muted">Khai báo key trong <a href="#d-unity-config"><code>preview.config.json</code></a>.</span></li>
+        </ol>
+      </section>
+
+      <section id="d-unity-audio">
+        <h2><span class="n">🔊</span>Âm thanh <code>audio</code></h2>
+        <ol class="steps">
+          <li><b>Khai báo clip gốc</b><span class="muted">Script trên GameObject luôn bật, gọi trong <code>Start()</code>:</span>
+<pre><code>public AudioClip bgm;
+
+void Start() {
+    PlayableConfig.AudioSource("bgm", bgm, new ParamMeta("Âm thanh", "Nhạc nền"));
+}</code></pre></li>
+          <li><b>Dùng MP3</b><span class="muted">Tool thay thẳng file clip trong build (đổi là game chạy lại). File mới nên là MP3, cùng định dạng clip gốc.</span></li>
+        </ol>
+      </section>
+
+      <section id="d-unity-auto">
+        <h2><span class="n">🗂</span>Có sẵn, không cần code</h2>
+        <ul>
+          <li><b>Ảnh build / Âm thanh build</b> — tool tự liệt kê mọi texture và clip trong build Luna (khi game chưa khai báo <code>ImageSource</code> / <code>AudioSource</code> nào).</li>
+          <li><b>Ảnh Preloader (Luna)</b> — logo màn tải, tự hiện ở nhóm UI.</li>
+          <li>Sprite Mesh Type = <b>Tight</b> làm ảnh mới bị cắt theo viền ảnh cũ → đổi sang <b>Full Rect</b>.</li>
+        </ul>
+      </section>
+
+      <section id="d-unity-config">
+        <h2><span class="n">📄</span><code>preview.config.json</code></h2>
+        <p class="muted">Không bắt buộc. Định dạng giống hệt bên Cocos:</p>
+<pre><code>{
+  "title": "Cat Rescue",
+  "groups": [ { "group": "Gameplay", "icon": "🎮" } ],
+  "params": [
+    { "key": "CTAIcon", "group": "UI", "label": "CTA Icon", "type": "image", "default": "", "maxKB": 2048 },
+    { "key": "difficulty", "group": "Gameplay", "label": "Độ khó", "type": "enum",
+      "default": "Normal", "options": ["Easy", "Normal", "Hard"] }
+  ],
+  "lunaAssets": { "showAll": false }
+}</code></pre>
+      </section>
+
+      <section id="d-unity-no">
+        <h2><span class="n">✗</span>Chưa hỗ trợ</h2>
+        <p class="muted">Spine, model 3D, map level JSON — hiện chỉ có ở Cocos.</p>
+      </section>
+    </div>
   </div>
 
   <footer>Edit Preview</footer>
@@ -675,25 +1208,48 @@ maxKB    : 2048</code></pre>
   // Tabs (nhớ qua hash #dev / #user và localStorage)
   var tabs = { user: document.getElementById('tab-user'), dev: document.getElementById('tab-dev') };
   var panels = { user: document.getElementById('p-user'), dev: document.getElementById('p-dev') };
+  var seg = document.getElementById('engSeg');
   function show(name, push) {
     if (!tabs[name]) name = 'user';
     for (var k in tabs) {
       tabs[k].setAttribute('aria-selected', String(k === name));
       panels[k].hidden = k !== name;
     }
+    seg.hidden = name !== 'dev';
     store.set('edit-preview-guide-tab', name);
     if (push) history.replaceState(null, '', '#' + name);
   }
+
+  // Toggle Cocos / Unity trong tab Developer
+  var engBtns = seg.querySelectorAll('button');
+  var engs = { cocos: document.getElementById('eng-cocos'), unity: document.getElementById('eng-unity') };
+  function showEng(name) {
+    if (!engs[name]) name = 'cocos';
+    for (var k in engs) engs[k].hidden = k !== name;
+    engBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-eng') === name)); });
+    store.set('edit-preview-guide-eng', name);
+  }
+  engBtns.forEach(function (b) {
+    b.onclick = function () { showEng(b.getAttribute('data-eng')); history.replaceState(null, '', '#dev'); window.scrollTo(0, 0); };
+  });
+
   tabs.user.onclick = function () { show('user', true); window.scrollTo(0, 0); };
   tabs.dev.onclick = function () { show('dev', true); window.scrollTo(0, 0); };
-  // Link mục lục: hash dạng #u-… / #d-… → mở đúng tab
+
+  // Hash: #u-… → tab Non-Dev; #d-cocos-… / #d-unity-… → tab Developer + đúng engine
   function fromHash() {
     var h = location.hash.slice(1);
-    if (h === 'dev' || h.indexOf('d-') === 0) show('dev');
+    var m = /^d-(cocos|unity)/.exec(h);
+    if (m) { show('dev'); showEng(m[1]); }
+    else if (h === 'dev') { show('dev'); showEng(store.get('edit-preview-guide-eng')); }
     else if (h === 'user' || h.indexOf('u-') === 0) show('user');
-    else show(store.get('edit-preview-guide-tab') || 'user');
+    else { show(store.get('edit-preview-guide-tab') || 'user'); showEng(store.get('edit-preview-guide-eng')); return; }
+    // Mục vừa được bật lên lúc trình duyệt nhảy tới hash → cuộn lại cho đúng
+    var el = h && document.getElementById(h);
+    if (el && el.offsetParent !== null) requestAnimationFrame(function () { el.scrollIntoView(); });
   }
   window.addEventListener('hashchange', fromHash);
+  showEng(store.get('edit-preview-guide-eng'));
   fromHash();
 
   // Lọc thẻ theo vai trò
@@ -707,8 +1263,8 @@ maxKB    : 2048</code></pre>
     };
   });
 
-  // Nút copy cho các lệnh npx
-  document.querySelectorAll('pre.cmd').forEach(function (pre) {
+  // Nút copy cho mọi khối code
+  document.querySelectorAll('pre').forEach(function (pre) {
     var btn = document.createElement('button');
     btn.className = 'copy-btn'; btn.type = 'button'; btn.textContent = 'Copy';
     btn.onclick = function () {

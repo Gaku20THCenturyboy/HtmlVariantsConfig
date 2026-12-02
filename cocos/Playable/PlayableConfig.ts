@@ -12,9 +12,14 @@
  * Khi chạy độc lập (không có editor) mọi hàm get đều trả về giá trị mặc định → game chạy y như cũ.
  */
 
+import { Vec2, Vec3 } from 'cc';
+
 type ParamListener = (key: string) => void;
 
-export type ParamType = 'int' | 'float' | 'bool' | 'string' | 'image' | 'color' | 'spine' | 'model' | 'json';
+export type ParamType = 'int' | 'float' | 'bool' | 'string' | 'enum' | 'vec2' | 'vec3' | 'image' | 'color' | 'spine' | 'model' | 'json';
+
+/** 1 lựa chọn của thông số enum: 'Hard' hoặc { value: 'Hard', label: 'Khó' }. */
+export type EnumOption = string | { value: string | number; label?: string };
 
 /** Metadata để Edit Preview tự render ô chỉnh. Tất cả đều tùy chọn. */
 export interface ParamMeta {
@@ -26,6 +31,8 @@ export interface ParamMeta {
     step?: number;
     hint?: string;
     maxKB?: number;
+    /** Danh sách lựa chọn cho type 'enum' (editor hiện dropdown). */
+    options?: EnumOption[];
     /** true: đổi giá trị thì editor reload game (cho key chỉ đọc lúc khởi động). model/json luôn reload. */
     reload?: boolean;
 }
@@ -46,7 +53,7 @@ const w: any = (typeof window !== 'undefined') ? window : {};
 
 export class PlayableConfig {
     /** Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool). */
-    public static readonly VERSION = '1.1.0';
+    public static readonly VERSION = '1.2.0';
 
     private static _listeners: ListenerEntry[] = [];
     private static _installed = false;
@@ -107,6 +114,61 @@ export class PlayableConfig {
         return v === undefined ? def : String(v);
     }
 
+    /**
+     * Vector2: tool hiện 2 thanh kéo X/Y (min/max/step áp cho từng trục). Trả về Vec2 mới.
+     *   const off = PlayableConfig.getVec2('ctaOffset', this.ctaOffset, { group: 'UI', min: -300, max: 300, step: 1 });
+     */
+    public static getVec2(key: string, def: Readonly<{ x: number, y: number }>, meta?: ParamMeta): Vec2 {
+        const d = [def ? def.x : 0, def ? def.y : 0];
+        this._register(key, 'vec2', PlayableConfig._vecStr(d), meta);
+        const v = this._vec(key, d);
+        return new Vec2(v[0], v[1]);
+    }
+
+    /** Vector3: tool hiện 3 thanh kéo X/Y/Z. Trả về Vec3 mới. */
+    public static getVec3(key: string, def: Readonly<{ x: number, y: number, z: number }>, meta?: ParamMeta): Vec3 {
+        const d = [def ? def.x : 0, def ? def.y : 0, def ? def.z : 0];
+        this._register(key, 'vec3', PlayableConfig._vecStr(d), meta);
+        const v = this._vec(key, d);
+        return new Vec3(v[0], v[1], v[2]);
+    }
+
+    /** Giá trị vec trên tool là chuỗi "x,y" / "x,y,z" (cũng nhận mảng hoặc {x,y,z}). Trục lỗi → giữ mặc định. */
+    private static _vec(key: string, def: number[]): number[] {
+        let v = this.raw(key);
+        if (v === undefined) return def;
+        if (typeof v === 'string') v = v.split(',');
+        else if (typeof v === 'object' && !Array.isArray(v)) v = [v.x, v.y, v.z];
+        if (!Array.isArray(v)) return def;
+        return def.map((x, i) => { const n = parseFloat(v[i]); return isNaN(n) ? x : n; });
+    }
+
+    private static _vecStr(a: number[]): string { return a.map(n => String(n)).join(','); }
+
+    /**
+     * Enum (dropdown): trả về value (string) đang chọn; giá trị không nằm trong options → def.
+     *   const mode = PlayableConfig.getEnum('difficulty', 'Normal', ['Easy', 'Normal', 'Hard'], { group: 'Gameplay' });
+     */
+    public static getEnum(key: string, def: string, options: EnumOption[], meta?: ParamMeta): string {
+        this._register(key, 'enum', def, Object.assign({}, meta || {}, { type: 'enum', options }));
+        const v = this.raw(key);
+        if (v === undefined) return def;
+        const s = String(v);
+        return (options || []).some(o => (typeof o === 'object' && o ? String(o.value) : String(o)) === s) ? s : def;
+    }
+
+    /**
+     * Enum TypeScript (hoặc cc.Enum): dropdown là tên các phần tử, trả về đúng giá trị enum.
+     *   enum Difficulty { Easy, Normal, Hard }
+     *   const d = PlayableConfig.getEnumOf('difficulty', Difficulty, this.difficulty, { group: 'Gameplay' });
+     */
+    public static getEnumOf<E extends { [name: string]: string | number }>(key: string, enumObj: E, def: E[keyof E], meta?: ParamMeta): E[keyof E] {
+        const names = Object.keys(enumObj).filter(k => isNaN(Number(k))); // bỏ reverse mapping số → tên
+        const defName = names.find(n => enumObj[n] === def) || names[0] || '';
+        const name = this.getEnum(key, defName, names, meta);
+        return (enumObj as any)[name];
+    }
+
     // ===== Tự khai báo thông số cho Edit Preview =====
 
     /**
@@ -114,6 +176,10 @@ export class PlayableConfig {
      * (vd wave 3 chỉ đọc khi tới đợt 3) để editor thấy ngay từ đầu. Gọi trong onLoad.
      */
     public static declare(key: string, type: ParamType, def: any, meta?: ParamMeta): void {
+        // vec2/vec3: nhận Vec2/Vec3 hoặc {x,y,z} → chuỗi "x,y(,z)"
+        if ((type === 'vec2' || type === 'vec3') && def && typeof def === 'object') {
+            def = PlayableConfig._vecStr(type === 'vec2' ? [def.x, def.y] : [def.x, def.y, def.z]);
+        }
         this._register(key, type, def, meta);
     }
 

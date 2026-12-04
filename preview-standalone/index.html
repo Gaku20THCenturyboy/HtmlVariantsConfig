@@ -88,6 +88,14 @@
   #frameWrap { background:#111; border-radius:30px; padding:9px; box-shadow:0 10px 30px rgba(20,10,60,.2); height:100%; max-height:760px; aspect-ratio:9/19.5; }
   #frameWrap.landscape { aspect-ratio:19.5/9; height:auto; width:100%; max-width:900px; }
   iframe { width:100%; height:100%; border:0; border-radius:22px; background:#000; display:block; }
+  #nameDlg { border:1px solid var(--line); border-radius:14px; padding:18px 20px; width:420px; max-width:calc(100vw - 32px); color:var(--text); box-shadow:0 20px 50px rgba(20,10,60,.25); }
+  #nameDlg::backdrop { background:rgba(20,10,60,.25); }
+  #nameDlg h3 { margin:0 0 4px; font-size:16px; }
+  #nameDlg p { margin:0 0 12px; color:var(--muted); font-size:12px; }
+  #nameDlg .row input { flex:1; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font:inherit; min-width:0; }
+  #nameDlg .row input:focus { outline:2px solid var(--accent-soft); border-color:var(--accent); }
+  #nameDlg .ext { color:var(--muted); font:12px ui-monospace, monospace; }
+  #nameDlg .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
   #log { font:12px/1.4 ui-monospace, monospace; color:var(--muted); padding:6px 14px; border-top:1px solid var(--line); max-height:80px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 </style>
 </head>
@@ -135,6 +143,18 @@
     <div id="log"></div>
   </section>
 </main>
+
+<dialog id="nameDlg">
+  <form method="dialog">
+    <h3 id="nameDlgTitle">Đặt tên file export</h3>
+    <p>Tên này được nhớ lại — các lần export sau sẽ tự điền sẵn.</p>
+    <div class="row"><input id="nameDlgInput" type="text" spellcheck="false" autocomplete="off"><span class="ext" id="nameDlgExt"></span></div>
+    <div class="actions">
+      <button value="cancel" formnovalidate>Hủy</button>
+      <button value="ok" class="primary" id="nameDlgOk">Export</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 /*!
@@ -1544,9 +1564,40 @@ async function reload() {
   log('Reload với ' + JSON.stringify(Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '')), (k, v) => short(v)));
 }
 
+// ===== Popup đặt tên file export (nhớ theo từng nguồn build trong localStorage) =====
+const EXPORT_NAME_STORE = 'edit-preview-export-name:';
+const exportNameKey = () => EXPORT_NAME_STORE + ((SOURCE && SOURCE.name) || CONFIG.exportName || '');
+const savedExportName = () => { try { return localStorage.getItem(exportNameKey()) || ''; } catch (e) { return ''; } };
+const cleanFileName = s => s.trim().replace(/\.(html?|zip)$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '').trim();
+
+// Trả về tên (không đuôi) người dùng chọn, hoặc null nếu hủy
+function askExportName(title, fallback, ext) {
+  const dlg = $('#nameDlg'), input = $('#nameDlgInput');
+  $('#nameDlgTitle').textContent = title;
+  $('#nameDlgExt').textContent = ext;
+  input.value = savedExportName() || fallback;
+  return new Promise(resolve => {
+    const sync = () => { $('#nameDlgOk').disabled = !cleanFileName(input.value); };
+    input.oninput = sync; sync();
+    dlg.onclose = () => {
+      dlg.onclose = null;
+      const name = cleanFileName(input.value);
+      if (dlg.returnValue !== 'ok' || !name) return resolve(null);
+      try { localStorage.setItem(exportNameKey(), name); } catch (e) { }
+      resolve(name);
+    };
+    dlg.returnValue = '';
+    dlg.showModal();
+    input.select();
+  });
+}
+
 async function exportHtml() {
   if (!rawHtml) return;
-  const name = ((currentFile && currentFile.name) || 'playable.html').replace(/\.html?$/i, '') + '_edited.html';
+  const fallback = ((currentFile && currentFile.name) || 'playable.html').replace(/\.html?$/i, '') + '_edited';
+  const base = await askExportName('Đặt tên file Export HTML', fallback, '.html');
+  if (!base) return;
+  const name = base + '.html';
   const a = document.createElement('a');
   // Bỏ các ảnh/sound rỗng (= dùng asset gốc) để file gọn hơn
   const baked = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
@@ -1583,10 +1634,12 @@ function sizeWarn(network, bytes) {
 }
 
 async function exportAll() {
+  if (!SOURCE) { log('Chưa mở build nào'); return; }
+  const zipBase = await askExportName('Đặt tên file Export All', exportBaseName(), '.html / .zip');
+  if (!zipBase) return;
   const btn = $('#exportAll'); btn.disabled = true;
   try {
     const JSZip = await loadJSZip();
-    if (!SOURCE) { log('Chưa mở build nào'); return; }
     const baked = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
     log(`Export All từ ${SOURCE.name} với ${Object.keys(baked).length} thông số...`);
     let verbose = true; // log chi tiết thay/thêm ảnh cho file đầu tiên
@@ -1597,9 +1650,15 @@ async function exportAll() {
 
     const out = new JSZip();
     let count = 0, fail = 0;
+    const usedPaths = new Set();
     for (const file of SOURCE.files) {
       const network = file.network, f = file.name;
-      const outPath = network === 'single' ? f : network + '/' + f;
+      // Đổi tên file theo tên mới, giữ đuôi (.html / .zip) và tên thư mục network (common, bigo...)
+      const dir = network === 'single' ? '' : network + '/';
+      const ext = (f.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+      let outPath = dir + zipBase + ext;
+      for (let n = 2; usedPaths.has(outPath.toLowerCase()); n++) outPath = `${dir}${zipBase}_${n}${ext}`;
+      usedPaths.add(outPath.toLowerCase());
       try {
         let blob;
         if (/\.html?$/i.test(f)) {
@@ -1625,7 +1684,7 @@ async function exportAll() {
           out.file(outPath, blob, { compression: 'STORE' });
         }
         count++;
-        log(`  ✓ ${outPath}  ${sizeWarn(network, blob.size)}`);
+        log(`  ✓ ${dir}${f} → ${outPath}  ${sizeWarn(network, blob.size)}`);
       } catch (err) {
         fail++; log(`  ✗ ${outPath}: ${err.message}`);
       }
@@ -1634,7 +1693,7 @@ async function exportAll() {
     const all = await out.generateAsync({ type: 'blob', compression: 'STORE' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(all);
-    const zipName = `${exportBaseName()}_custom_all.zip`;
+    const zipName = zipBase + '.zip';
     a.download = zipName; a.click();
     log(`Export All xong: ${count} file${fail ? `, ${fail} lỗi` : ''} → ${zipName} (${(all.size / 1024 / 1024).toFixed(1)} MB)`);
   } catch (err) {

@@ -36,6 +36,8 @@ public class ParamMeta
     public string[] options;
     /// <summary>true: đổi giá trị thì editor reload game (cho key chỉ đọc lúc khởi động).</summary>
     public bool reload;
+    /// <summary>Chỉ hiện ô này trên editor khi điều kiện đúng: "key" (bool bật), "!key" (bool tắt), "key=value" (enum/string bằng value).</summary>
+    public string showIf;
 
     public ParamMeta() { }
     public ParamMeta(string group, string label = null) { this.group = group; this.label = label; }
@@ -46,14 +48,14 @@ public class ParamMeta
 
     public ParamMeta Clone()
     {
-        return new ParamMeta { label = label, group = group, type = type, min = min, max = max, step = step, hint = hint, maxKB = maxKB, options = options, reload = reload };
+        return new ParamMeta { label = label, group = group, type = type, min = min, max = max, step = step, hint = hint, maxKB = maxKB, options = options, reload = reload, showIf = showIf };
     }
 }
 
 public static class PlayableConfig
 {
     /// <summary>Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool).</summary>
-    public const string VERSION = "1.1.0";
+    public const string VERSION = "1.2.0";
 
     class Listener { public string key; public Action<string> cb; public UnityEngine.Object target; }
 
@@ -392,6 +394,7 @@ public static class PlayableConfig
         if (!float.IsNaN(m.step)) add("step", Num(m.step));
         if (m.maxKB > 0) add("maxKB", m.maxKB.ToString());
         if (m.reload) add("reload", "true");
+        if (!string.IsNullOrEmpty(m.showIf)) add("showIf", Str(m.showIf));
         if (m.options != null)
         {
             var arr = new StringBuilder("[");

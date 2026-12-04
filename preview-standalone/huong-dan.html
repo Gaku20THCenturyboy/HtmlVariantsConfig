@@ -464,7 +464,30 @@
           <tr><td><code>hint</code></td><td>Chữ gợi ý nhỏ</td></tr>
           <tr><td><code>maxKB</code></td><td>Giới hạn dung lượng file (image / spine / model)</td></tr>
           <tr><td><code>reload</code></td><td><code>true</code> = game chỉ đọc lúc khởi động → đổi là tool chạy lại game</td></tr>
+          <tr><td><code>showIf</code> <span class="badge new">mới · 1.3.0</span></td><td>Chỉ hiện ô khi điều kiện đúng: <code>'key'</code> (bool bật), <code>'!key'</code> (bool tắt), <code>'key=value'</code> (enum/string bằng value)</td></tr>
         </table></div>
+        <h3>Ẩn bớt ô bằng công tắc <code>showIf</code> <span class="badge new">mới · 1.3.0</span></h3>
+        <p class="muted">Có nhiều thông số nhưng thường không sửa? Tạo 1 ô bool làm công tắc; các ô phụ thuộc chỉ hiện khi tích. Bỏ tích → ô ẩn đi nhưng giá trị vẫn giữ.</p>
+<pre><code>onLoad() {
+    // Công tắc
+    PlayableConfig.declare('scaleEnemy', 'bool', false, { group: 'Enemy', label: 'Chỉnh scale enemy' });
+    // Chỉ hiện khi tích scaleEnemy
+    PlayableConfig.declare('enemyScale1', 'float', 1, { group: 'Enemy', label: 'Scale đợt 1', min: 0.2, max: 3, showIf: 'scaleEnemy' });
+    PlayableConfig.declare('enemyScale2', 'float', 1, { group: 'Enemy', label: 'Scale đợt 2', min: 0.2, max: 3, showIf: 'scaleEnemy' });
+    PlayableConfig.declare('enemyScale3', 'float', 1, { group: 'Enemy', label: 'Scale đợt 3', min: 0.2, max: 3, showIf: 'scaleEnemy' });
+
+    // Model + JSON chỉ hiện khi tích editModel
+    PlayableConfig.declare('editModel', 'bool', false, { group: 'Level', label: 'Thay model', reload: true });
+    PlayableConfig.declare('levelModel', 'model', '', { group: 'Level', label: 'Model', showIf: 'editModel' });
+    PlayableConfig.declare('levelJson', 'json', '', { group: 'Level', label: 'JSON', showIf: 'editModel' });
+}
+
+scaleOf(wave: number): number {
+    // showIf chỉ ẩn trên tool — game tự kiểm tra công tắc trước khi dùng giá trị
+    if (!PlayableConfig.getBool('scaleEnemy', false)) return 1;
+    return PlayableConfig.getNumber('enemyScale' + wave, 1);
+}</code></pre>
+        <div class="note tip">Có thể lồng: ô con của 1 ô đang ẩn cũng ẩn theo. Số ở cột nhóm hiện dạng <code>đang hiện/tổng</code>.</div>
         <div class="note tip"><b>Chạy độc lập:</b> không có tool thì mọi hàm <code>get…</code> trả về giá trị mặc định → game chạy y như cũ.</div>
       </section>
 
@@ -926,7 +949,11 @@ new ParamMeta("Player", "Shoot Dmg")             // group, label
 new ParamMeta("Player", "Shoot Dmg", 1, 10, 1)   // group, label, min, max, step
 new ParamMeta("Gameplay", "Level") { reload = true }                 // đổi là chạy lại game
 new ParamMeta("UI", "Skin") { options = new[] { "Red", "Blue" } }    // dropdown
-new ParamMeta("UI", "CTA Icon") { maxKB = 2048, hint = "ảnh 512x512" }</code></pre>
+new ParamMeta("UI", "CTA Icon") { maxKB = 2048, hint = "ảnh 512x512" }
+new ParamMeta("Enemy", "Scale đợt 1") { showIf = "scaleEnemy" }      // chỉ hiện khi tích bool scaleEnemy (mới · 1.2.0)
+new ParamMeta("Enemy", "Scale nhỏ") { showIf = "!scaleEnemy" }       // hiện khi bỏ tích
+new ParamMeta("Enemy", "Boss HP") { showIf = "difficulty=Hard" }     // hiện khi enum = Hard</code></pre>
+        <p class="muted">Ví dụ công tắc: <code>Declare("scaleEnemy", "bool", false, new ParamMeta("Enemy", "Chỉnh scale enemy"))</code> rồi 3 ô <code>enemyScale1..3</code> với <code>showIf = "scaleEnemy"</code>. Trong game vẫn tự kiểm tra <code>GetBool("scaleEnemy", false)</code> trước khi dùng giá trị.</p>
         <div class="note tip"><b>Chạy trong Unity Editor:</b> mọi hàm <code>Get…</code> trả về giá trị mặc định → game chạy y như cũ. Chỉ build Luna mới đọc từ tool.</div>
       </section>
 

@@ -35,6 +35,9 @@ export interface ParamMeta {
     options?: EnumOption[];
     /** true: đổi giá trị thì editor reload game (cho key chỉ đọc lúc khởi động). model/json luôn reload. */
     reload?: boolean;
+    /** Chỉ hiện ô này trên editor khi điều kiện đúng: 'key' (bool bật), '!key' (bool tắt), 'key=value' (enum/string bằng value).
+     *  Chỉ ẩn trên tool — game vẫn nên tự kiểm tra công tắc trước khi dùng giá trị. */
+    showIf?: string;
 }
 
 interface SchemaEntry extends ParamMeta {
@@ -53,7 +56,7 @@ const w: any = (typeof window !== 'undefined') ? window : {};
 
 export class PlayableConfig {
     /** Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool). */
-    public static readonly VERSION = '1.2.0';
+    public static readonly VERSION = '1.3.0';
 
     private static _listeners: ListenerEntry[] = [];
     private static _installed = false;

@@ -56,6 +56,8 @@
   .field .key { color:var(--muted); font:11px ui-monospace, monospace; overflow-wrap:anywhere; text-align:right; min-width:0; }
   .field .top { gap:8px; }
   .field .changed { color:var(--accent); font-size:11px; margin-left:6px; }
+  .field.dep { margin-left:14px; border-left:3px solid var(--accent); }
+  .hidden-note { color:var(--muted); font-size:12px; font-style:italic; padding:4px 2px; }
   .badge { font-size:10px; margin-left:6px; padding:1px 6px; border-radius:6px; vertical-align:1px; cursor:help; }
   .badge.auto { background:var(--accent-soft); color:var(--accent); }
   .badge.warn { background:#fff4e0; color:#a35a00; }
@@ -186,7 +188,7 @@ const DEFAULT_CONFIG = {
 };
 const CONFIG_STORE = 'edit-preview-standalone-config';
 // Phiên bản PlayableConfig mới nhất theo engine (khớp VERSION trong cocos/ + unity/). Game báo bản cũ hơn → log nhắc cập nhật.
-const PLAYABLE_LIB_VERSION = { cocos: '1.2.0', unity: '1.1.0' };
+const PLAYABLE_LIB_VERSION = { cocos: '1.3.0', unity: '1.2.0' };
 const PLAYABLE_SETUP_CMD = 'npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig';
 let CONFIG = { ...DEFAULT_CONFIG };
 
@@ -256,7 +258,7 @@ const runtimeVals = vals => Object.fromEntries(Object.entries(vals).filter(([k])
 // Game (PlayableConfig.getX(key, def, meta) / declare()) gửi {type:'parameter-schema', params:[...]}.
 // Key đã có (builtin / config.params): config thắng, chỉ điền field còn thiếu. Key mới: thêm vào nhóm meta.group (mặc định 'Auto').
 const DEFAULT_ICONS = { UI: '🖼', Audio: '🔊', Player: '🚀', Enemy: '👾', Level: '🧶', Auto: '✨' };
-const META_FIELDS = ['label', 'type', 'min', 'max', 'step', 'hint', 'maxKB', 'reload', 'options'];
+const META_FIELDS = ['label', 'type', 'min', 'max', 'step', 'hint', 'maxKB', 'reload', 'options', 'showIf'];
 // Thông tin ảnh gốc (PlayableConfig.imageSource) — game luôn là nguồn đúng → ghi đè cả khi key có trong config/cache
 const REPLACE_FIELDS = ['replaceUuid', 'replaceRect', 'replaceRotated', 'replaceFit', 'replaceConflict'];
 let seenKeys = new Set();     // key game đã báo trong lần load hiện tại
@@ -287,6 +289,7 @@ function normalizeParam(r) {
   const p = { key: r.key, label: r.label || r.key, type: r.type === 'sound' ? 'audio' : (r.type || 'string'), default: r.default };
   if (r.hint) p.hint = r.hint;
   if (r.htmlOnly) p.htmlOnly = true;
+  if (r.showIf) p.showIf = String(r.showIf);
   if (r.lunaSrc && typeof r.lunaSrc === 'object') p.lunaSrc = r.lunaSrc; // Unity: PlayableConfig.ImageSource / AudioSource
   if (p.type === 'int' || p.type === 'float') {
     const d = Number(p.default) || 0;
@@ -357,6 +360,8 @@ function mergeSchema(list, live) {
     const ex = PARAM[r.key];
     if (ex) {
       for (const f of META_FIELDS) if (ex[f] === undefined && r[f] !== undefined) { ex[f] = r[f]; changed = true; }
+      // showIf: code game là nguồn đúng (cache cũ có thể lệch)
+      if (live && r.showIf !== undefined && String(r.showIf) !== String(ex.showIf)) { ex.showIf = String(r.showIf); changed = true; }
       for (const f of REPLACE_FIELDS) if ((live || ex[f] === undefined) && r[f] !== undefined && String(ex[f]) !== String(r[f])) { ex[f] = r[f]; changed = true; }
       // Spine gốc: game luôn là nguồn đúng (giống REPLACE_FIELDS, nhưng là object)
       if (r.spineSrc && typeof r.spineSrc === 'object' && (live || !ex.spineSrc) && JSON.stringify(ex.spineSrc) !== JSON.stringify(r.spineSrc)) { ex.spineSrc = r.spineSrc; changed = true; }
@@ -1058,11 +1063,32 @@ function renderGroups() {
   SCHEMA.forEach((g, i) => {
     const b = document.createElement('button');
     b.className = 'group-btn' + (i === activeGroup ? ' active' : '');
-    b.innerHTML = `<span>${g.icon || '▸'}</span><span>${g.group}</span><span class="count">${g.params.length}</span>`;
+    const shown = g.params.filter(p => paramVisible(p)).length;
+    b.innerHTML = `<span>${g.icon || '▸'}</span><span>${g.group}</span><span class="count">${shown}${shown < g.params.length ? '/' + g.params.length : ''}</span>`;
     b.onclick = () => { activeGroup = i; renderGroups(); renderFields(); };
     list.appendChild(b);
   });
 }
+
+// showIf: 'key' (bool bật) | '!key' (bool tắt) | 'key=value' (enum/string bằng value).
+// Controller cũng bị ẩn → ô con ẩn theo. Key controller không tồn tại → vẫn hiện (badge cảnh báo).
+function parseShowIf(s) {
+  s = String(s || '').trim();
+  const neg = s.startsWith('!'); if (neg) s = s.slice(1).trim();
+  const i = s.indexOf('=');
+  return i < 0 ? { key: s, neg } : { key: s.slice(0, i).trim(), neg, eq: s.slice(i + 1).trim() };
+}
+function paramVisible(p, depth = 0) {
+  if (!p || !p.showIf || depth > 5) return true;
+  const c = parseShowIf(p.showIf), ctl = PARAM[c.key];
+  if (!c.key || !ctl) return true;
+  const v = values[c.key];
+  let ok = c.eq !== undefined ? String(v ?? '') === c.eq
+    : (typeof v === 'string' ? !['', 'false', '0', 'no'].includes(v.toLowerCase()) : !!v);
+  if (c.neg) ok = !ok;
+  return ok && paramVisible(ctl, depth + 1);
+}
+const hasDependents = key => Object.values(PARAM).some(p => p.showIf && parseShowIf(p.showIf).key === key);
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -1072,6 +1098,8 @@ function fieldTop(p) {
   if (p.auto) badge = '<span class="badge auto" title="Tự nhận diện từ code game (PlayableConfig)">auto</span>';
   else if (schemaReceived && !p.htmlOnly && !seenKeys.has(p.key))
     badge = '<span class="badge warn" title="Game chưa báo key này. Có thể gõ sai key, code chưa build lại, hoặc node đang ẩn (PlayableImage chỉ báo khi node được bật).">⚠ chưa thấy trong game</span>';
+  if (p.showIf && !PARAM[parseShowIf(p.showIf).key])
+    badge += `<span class="badge warn" title="showIf trỏ tới key không tồn tại — ô luôn hiện">⚠ showIf: ${esc(p.showIf)}</span>`;
   return `<div class="top"><span><span class="name">${esc(p.label)}</span>${badge}<span class="changed"></span></span><span class="key">${esc(p.key)}</span></div>`;
 }
 
@@ -1087,7 +1115,21 @@ function renderFields() {
   $('#fieldTitle').textContent = g.group;
   $('#fieldSub').textContent = g.desc || '';
   const list = $('#fieldList'); list.innerHTML = '';
-  g.params.forEach(p => {
+  const shown = g.params.filter(p => paramVisible(p));
+  shown.forEach(p => {
+    renderField(list, p);
+    if (p.showIf && list.lastElementChild) list.lastElementChild.classList.add('dep');
+  });
+  const hidden = g.params.length - shown.length;
+  if (hidden > 0) {
+    const n = document.createElement('div'); n.className = 'hidden-note';
+    n.textContent = `${hidden} ô đang ẩn (bật công tắc tương ứng để hiện)`;
+    list.appendChild(n);
+  }
+}
+
+function renderField(list, p) {
+  {
     if (p.type === 'image') { list.appendChild(renderImageField(p)); return; }
     if (p.type === 'audio') { list.appendChild(renderAudioField(p)); return; }
     if (p.type === 'spine') { list.appendChild(renderSpineField(p)); return; }
@@ -1116,7 +1158,7 @@ function renderFields() {
     num.addEventListener('change', () => commit(num.value));
     sync();
     list.appendChild(el);
-  });
+  }
 }
 
 function renderBoolField(p) {
@@ -1520,13 +1562,15 @@ function setValue(key, v, recordUndo) {
   if (recordUndo) { undoStack.push({ ...values }); redoStack.length = 0; }
   values[key] = v;
   if ($('#live').checked && !needsReload(PARAM[key])) sendParam(key, v); else scheduleReload();
+  // Công tắc showIf đổi → vẽ lại để hiện/ẩn ô phụ thuộc (sau handler hiện tại)
+  if (hasDependents(key)) setTimeout(() => { renderGroups(); renderFields(); });
 }
 
 function applyAll(newValues) {
   newValues = { ...defaults, ...newValues }; // snapshot cũ có thể thiếu key auto mới nhận
   const changedKeys = Object.keys(newValues).filter(k => newValues[k] !== values[k]);
   values = newValues;
-  renderFields();
+  renderGroups(); renderFields();
   const needReload = changedKeys.some(k => needsReload(PARAM[k]));
   if ($('#live').checked && !needReload) changedKeys.forEach(k => sendParam(k, values[k])); else reload();
 }

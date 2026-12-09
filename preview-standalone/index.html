@@ -1387,36 +1387,119 @@ function loadThree() {
     import(`${THREE_CDN}/examples/jsm/loaders/FBXLoader.js/+esm`),
     import(`${THREE_CDN}/examples/jsm/exporters/GLTFExporter.js/+esm`),
     import(`${THREE_CDN}/examples/jsm/utils/BufferGeometryUtils.js/+esm`),
-  ]).then(([f, g, u]) => ({ FBXLoader: f.FBXLoader, GLTFExporter: g.GLTFExporter, mergeVertices: u.mergeVertices }))
-    .catch(e => { threeLibs = null; throw new Error('Không tải được three.js: ' + e.message); });
+    import(`${THREE_CDN}/+esm`),
+    import(`${MESHOPT_CDN}/+esm`).then(async m => { await Promise.all([m.MeshoptSimplifier.ready, m.MeshoptEncoder.ready]); return m; }),
+  ]).then(([f, g, u, t, mo]) => ({
+    FBXLoader: f.FBXLoader, GLTFExporter: g.GLTFExporter, mergeVertices: u.mergeVertices,
+    Float32BufferAttribute: t.Float32BufferAttribute, BufferAttribute: t.BufferAttribute, PropertyBinding: t.PropertyBinding,
+    Simplifier: mo.MeshoptSimplifier, Encoder: mo.MeshoptEncoder,
+  })).catch(e => { threeLibs = null; throw new Error('Không tải được three.js/meshoptimizer: ' + e.message); });
+}
+
+// ===== Nén mesh giống thiết lập FBX của Cocos (Mesh Simplify + Mesh Optimize) =====
+// Cocos: Mesh Simplify (Target Ratio 0.7, Auto Error Rate, Lock Boundary) + Mesh Optimize (Vertex Cache, Vertex Fetch).
+// Dùng meshoptimizer (cùng thư viện Cocos dùng). Overdraw không có trong bản JS -> bỏ.
+// Mesh Compress (encode/compress/quantize) KHÔNG làm: game tự đọc GLB, cần thêm bộ giải nén vào game.
+const MESHOPT_CDN = 'https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0';
+const SIMPLIFY_KEY = 'pv.meshSimplifyRatio';
+let simplifyRatio = (() => { const v = parseFloat(localStorage.getItem(SIMPLIFY_KEY)); return v > 0 && v <= 1 ? v : 0.7; })();
+const meshStats = { triIn: 0, triOut: 0, vtxIn: 0, vtxOut: 0 };
+
+function optimizeGeometry(g, { Simplifier, Encoder, BufferAttribute }) {
+  const pos = g.getAttribute('position');
+  let idx = new Uint32Array(g.index.array);
+  meshStats.triIn += idx.length / 3; meshStats.vtxIn += pos.count;
+  if (simplifyRatio < 1 && idx.length >= 3 * 12) {
+    // Auto Error Rate: cho phép sai số tối đa để đạt đúng tỉ lệ; Lock Boundary: khoá biên (giữ đường nối UV/cạnh cứng)
+    const target = Math.max(3, Math.floor(idx.length / 3 * simplifyRatio) * 3);
+    const [res] = Simplifier.simplify(idx, pos.array, 3, target, 1, ['LockBorder']);
+    if (res.length >= 3) idx = res;
+  }
+  // Vertex Cache + Vertex Fetch: sắp lại tam giác/đỉnh, bỏ đỉnh không dùng
+  const [remap, unique] = Encoder.reorderMesh(idx, true, false);
+  const out = g.clone();
+  for (const k of Object.keys(g.attributes)) {
+    const a = g.getAttribute(k), n = a.itemSize, src = a.array, dst = new Float32Array(unique * n);
+    for (let v = 0; v < remap.length; v++) {
+      const r = remap[v];
+      if (r !== 0xFFFFFFFF) for (let j = 0; j < n; j++) dst[r * n + j] = src[v * n + j];
+    }
+    out.setAttribute(k, new BufferAttribute(dst, n));
+  }
+  out.setIndex(new BufferAttribute(unique > 65535 ? idx : new Uint16Array(idx), 1));
+  meshStats.triOut += idx.length / 3; meshStats.vtxOut += unique;
+  return out;
+}
+
+// Mesh con dựng sẵn mà game tự sinh lúc chạy (vd "Piece_Clone_*" xuất từ Unity) -> bỏ
+const isPrebuiltPiece = o => /_clone/i.test(o.name);
+
+// Geometry gọn: chỉ position/normal/uv dạng Float32, gộp đỉnh trùng
+// (FBXLoader trả mesh không index, mỗi góc polygon 1 đỉnh. Rubik PA107: 62k đỉnh / 2 MB -> 16k đỉnh / 0,7 MB)
+function slimGeometry(geo, libs) {
+  const { Float32BufferAttribute: F32, mergeVertices } = libs;
+  let g = geo.clone();
+  g.morphAttributes = {};
+  g.clearGroups();
+  for (const k of Object.keys(g.attributes)) {
+    if (!['position', 'normal', 'uv'].includes(k)) { g.deleteAttribute(k); continue; }
+    const a = g.getAttribute(k);
+    if (a.isInterleavedBufferAttribute || a.normalized || !(a.array instanceof Float32Array)) {
+      const get = ['getX', 'getY', 'getZ', 'getW'], out = new Float32Array(a.count * a.itemSize);
+      for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) out[i * a.itemSize + j] = a[get[j]](i);
+      g.setAttribute(k, new F32(out, a.itemSize));
+    }
+  }
+  if (g.index) g = g.toNonIndexed();
+  return optimizeGeometry(mergeVertices(g, 1e-5), libs);
+}
+
+// Cấu trúc game cần: mỗi mesh cấp trên cùng = 1 piece (done.280...), mesh lồng bên trong = phụ kiện của piece đó
+// (CubeDeco, pearl_(32)...) -> GIỮ NGUYÊN là node con, đúng tên, đúng transform; game tìm phụ kiện theo nameAccessory.
+// Chỉ bỏ mesh "*_Clone*" (piece con game tự sinh) và đèn/camera.
+function preparePieces(root, libs) {
+  const drop = [], tops = [], acc = {};
+  let prebuilt = 0;
+  root.traverse(o => {
+    if (o.isLight || o.isCamera) drop.push(o);
+    else if (o.isMesh && isPrebuiltPiece(o) && !drop.some(d => d === o.parent)) { drop.push(o); prebuilt++; }
+  });
+  drop.forEach(o => o.parent && o.parent.remove(o));
+  const findTops = o => { if (o.isMesh) { tops.push(o); return; } o.children.forEach(findTops); };
+  findTops(root);
+  // Dùng chung geometry/material đã xử lý -> phụ kiện giống nhau vẫn chia sẻ 1 mesh trong GLB (nhẹ hơn)
+  const geoCache = new Map(), matDone = new Set();
+  const slim = o => {
+    if (!geoCache.has(o.geometry)) geoCache.set(o.geometry, slimGeometry(o.geometry, libs));
+    o.geometry = geoCache.get(o.geometry);
+    // 1 material/mesh -> 1 primitive; xoá texture để GLB nhẹ và không lỗi ảnh thiếu (game dùng material của DataTexture)
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) if (!matDone.has(m)) { matDone.add(m); for (const k in m) if (m[k] && m[k].isTexture) m[k] = null; }
+    o.material = mats[0];
+  };
+  for (const top of tops) {
+    slim(top);
+    top.traverse(o => { if (o !== top && o.isMesh) { slim(o); (acc[top.name] ||= []).push(o.name); } });
+  }
+  const nAcc = Object.values(acc).reduce((s, l) => s + l.length, 0);
+  if (nAcc) log(`  Giữ ${nAcc} phụ kiện (mesh con) trong ${Object.keys(acc).length} piece`);
+  if (prebuilt) log(`  Bỏ ${prebuilt} mesh "*_Clone*" (piece con game tự sinh lúc chạy)`);
+  return tops.map(o => o.name);
 }
 
 async function fbxToGlb(buffer) {
-  const { FBXLoader, GLTFExporter, mergeVertices } = await loadThree();
-  const root = new FBXLoader().parse(buffer, '');
-  const drop = [], names = [];
-  let nested = 0;
-  const insideMesh = o => { for (let p = o.parent; p; p = p.parent) if (p.isMesh) return true; return false; };
-  root.traverse(o => {
-    if (o.isLight || o.isCamera) { drop.push(o); return; }
-    if (!o.isMesh) return;
-    // Mesh lồng trong mesh khác (vd "Piece_Clone_*" xuất từ Unity) = piece con dựng sẵn -> bỏ, game tự sinh
-    if (insideMesh(o)) { if (o.parent.isMesh && !insideMesh(o.parent)) drop.push(o); nested++; return; }
-    names.push(o.name);
-    // 1 material/mesh -> 1 primitive; xoá texture để GLB nhẹ và không lỗi ảnh thiếu
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) for (const k in m) if (m[k] && m[k].isTexture) m[k] = null;
-    o.material = mats[0];
-    // FBXLoader trả mesh không index (mỗi góc polygon 1 đỉnh) -> gộp đỉnh trùng, chỉ giữ position/normal/uv.
-    // Rubik PA107: 62k đỉnh / 2 MB -> 16k đỉnh / 0,7 MB
-    for (const k of Object.keys(o.geometry.attributes)) if (!['position', 'normal', 'uv'].includes(k)) o.geometry.deleteAttribute(k);
-    o.geometry.clearGroups();
-    o.geometry = mergeVertices(o.geometry, 1e-5);
-  });
-  drop.forEach(o => o.parent && o.parent.remove(o));
-  if (nested) log(`  Bỏ ${nested} mesh con lồng trong piece (game tự sinh piece con lúc chạy)`);
+  const libs = await loadThree();
+  // FBXLoader "làm sạch" tên node (done.280 -> done280) -> tạm tắt để giữ tên gốc, khớp namepiece/nameAccessory
+  const PB = libs.PropertyBinding, sanitize = PB.sanitizeNodeName;
+  let root;
+  PB.sanitizeNodeName = n => n;
+  try { root = new libs.FBXLoader().parse(buffer, ''); } finally { PB.sanitizeNodeName = sanitize; }
+  Object.keys(meshStats).forEach(k => meshStats[k] = 0);
+  const names = preparePieces(root, libs);
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '-';
+  log(`  Nén mesh (Simplify ${simplifyRatio < 1 ? simplifyRatio : 'tắt'} + Optimize): ${meshStats.triIn} → ${meshStats.triOut} tam giác (${pct(meshStats.triOut, meshStats.triIn)}), ${meshStats.vtxIn} → ${meshStats.vtxOut} đỉnh`);
   root.animations = [];
-  const glb = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: false, animations: [] });
+  const glb = await new libs.GLTFExporter().parseAsync(root, { binary: true, onlyVisible: false, animations: [] });
   return { glb, names };
 }
 
@@ -1427,11 +1510,16 @@ function glbMeshNames(buffer) {
   const len = dv.getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, len)));
   if ((json.extensionsRequired || []).length) throw new Error('GLB dùng extension chưa hỗ trợ: ' + json.extensionsRequired.join(', ') + ' (export lại không nén Draco/meshopt)');
-  // Giống game: chỉ lấy mesh cấp trên cùng (mesh nằm trong mesh khác bị bỏ qua)
+  // Mesh cấp trên cùng = piece; mesh lồng bên trong = phụ kiện của piece đó (names.acc[piece] = [tên phụ kiện])
   const nodes = json.nodes || [], names = [];
+  names.acc = {};
+  const accOf = (i, list) => (nodes[i].children || []).forEach(c => {
+    if (nodes[c].mesh !== undefined && !/_clone/i.test(nodes[c].name || '')) list.push(nodes[c].name || `mesh_${c}`);
+    accOf(c, list);
+  });
   const visit = i => {
     const n = nodes[i];
-    if (n.mesh !== undefined) { names.push(n.name || `mesh_${i}`); return; }
+    if (n.mesh !== undefined) { const name = n.name || `mesh_${i}`; names.push(name); accOf(i, names.acc[name] = []); return; }
     (n.children || []).forEach(visit);
   };
   const scene = json.scenes ? json.scenes[json.scene || 0] : null;
@@ -1455,6 +1543,16 @@ function checkPieceNames(names) {
   if (!miss.length) log(`  ✓ Khớp đủ ${items.length} piece với J_piece_list`);
   else if (names.length === items.length) log(`  ⚠ Tên mesh khác J_piece_list nhưng cùng ${items.length} piece → game sẽ tự ghép theo thứ tự tên (vd cube→cube_1, cube_1→cube_2...)`);
   else log(`  ⚠ J_piece_list có ${miss.length} piece không có trong model (model ${names.length} mesh, JSON ${items.length} piece): ${miss.slice(0, 10).join(', ')}${miss.length > 10 ? '…' : ''} → game sẽ giữ level gốc`);
+  // Phụ kiện: J_piece_list ghi accessories[].nameAccessory, game tìm node con cùng tên dưới piece
+  const acc = names.acc || {};
+  let want = 0;
+  const lost = [];
+  for (const it of items) for (const a of it.accessories || []) {
+    want++;
+    if (!(acc[it.namepiece] || []).includes(a.nameAccessory)) lost.push(`${it.namepiece}/${a.nameAccessory}`);
+  }
+  if (want && !lost.length) log(`  ✓ Khớp đủ ${want} phụ kiện với J_piece_list`);
+  else if (lost.length) log(`  ⚠ ${lost.length}/${want} phụ kiện trong J_piece_list không có trong model: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? '…' : ''}`);
 }
 
 function renderModelField(p) {
@@ -1463,8 +1561,18 @@ function renderModelField(p) {
     <label class="drop"><input type="file" accept=".fbx,.glb" hidden>
       <span class="ph">⬆<br>Drop model here or <u>browse</u><br><small>.fbx (tự convert sang GLB) hoặc .glb · Max ${(p.maxKB / 1024).toFixed(0)} MB sau convert</small></span>
       <span class="sum" style="display:none"></span></label>
-    <div class="row img-actions"><small class="info"></small><span style="flex:1"></span><button type="button" class="icon clear" title="Về model gốc">✕</button></div>`;
+    <div class="row img-actions"><small class="info"></small><span style="flex:1"></span><button type="button" class="icon clear" title="Về model gốc">✕</button></div>
+    <div class="row"><small title="Giống Mesh Simplify › Target Ratio của Cocos (chỉ áp dụng khi upload .fbx). 1 = không giảm tam giác">Simplify (tỉ lệ tam giác giữ lại, .fbx)</small><span style="flex:1"></span>
+      <input type="number" class="simplify" min="0.1" max="1" step="0.05" style="width:70px"></div>`;
   const drop = el.querySelector('.drop'), file = el.querySelector('input');
+  const simp = el.querySelector('.simplify');
+  let lastFbx = null;
+  simp.value = simplifyRatio;
+  simp.addEventListener('change', () => {
+    const v = Math.min(1, Math.max(0.1, parseFloat(simp.value) || 0.7));
+    simp.value = simplifyRatio = v; localStorage.setItem(SIMPLIFY_KEY, v);
+    if (lastFbx && values[p.key]) readFile(lastFbx); // convert lại file vừa chọn với tỉ lệ mới
+  });
   const ph = el.querySelector('.ph'), sum = el.querySelector('.sum');
   const info = el.querySelector('.info'), changed = el.querySelector('.changed');
   const sync = () => {
@@ -1481,6 +1589,7 @@ function renderModelField(p) {
     if (!isFbx && !isGlb) return log('Model phải là .fbx hoặc .glb (.gltf rời chưa hỗ trợ)');
     try {
       let buf = await f.arrayBuffer(), names;
+      lastFbx = isFbx ? f : null;
       if (isFbx) {
         log(`Convert ${f.name} (${(f.size / 1024).toFixed(0)} KB) → GLB...`);
         ({ glb: buf, names } = await fbxToGlb(buf));

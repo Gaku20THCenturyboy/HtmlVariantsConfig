@@ -283,7 +283,7 @@
         <tr><td>🎨 Màu / chữ</td><td>Chọn màu hoặc gõ chữ.</td></tr>
         <tr><td>🖼 Ảnh</td><td>Kéo ảnh vào ô hoặc bấm <u>browse</u>. Có giới hạn dung lượng (ghi trong ô). Bấm <b>✕</b> để về ảnh gốc.</td></tr>
         <tr><td>🔊 Âm thanh</td><td>Kéo file vào ô. <b>Nên dùng MP3</b> và cùng định dạng với âm thanh gốc. <b>✕</b> để về gốc.</td></tr>
-        <tr><td>🧊 Model 3D</td><td>Kéo file <code>.fbx</code> hoặc <code>.glb</code> vào ô. <code>.fbx</code> được tool tự chuyển sang GLB (<b>cần internet</b>). Đổi là game chạy lại. Log ghi số mesh và tên mesh; tên phải khớp với file JSON level (khác tên nhưng cùng số lượng thì game tự ghép theo thứ tự). Dữ liệu sai → game giữ level gốc. Chỉnh <b>Scale / Lệch vị trí / Góc xoay / Zoom</b> trong cùng nhóm cho vừa khung.</td></tr>
+        <tr><td>🧊 Model 3D</td><td>Kéo file <code>.fbx</code> hoặc <code>.glb</code> vào ô. <code>.fbx</code> được tool tự chuyển sang GLB (<b>cần internet</b>) và nén mesh giống thiết lập FBX của Cocos: <b>Simplify</b> (ô tỉ lệ dưới ô thả, mặc định <code>0.7</code> = giữ 70% tam giác, khoá biên) + <b>Optimize</b> (vertex cache/fetch). Đổi tỉ lệ thì tool tự convert lại; <code>1</code> = không giảm. File <code>.glb</code> giữ nguyên, không nén. Đổi là game chạy lại. Log ghi số mesh và tên mesh; tên phải khớp với file JSON level (khác tên nhưng cùng số lượng thì game tự ghép theo thứ tự). <b>Phụ kiện</b> (mesh nằm bên trong 1 piece, vd <code>CubeDeco</code>, <code>pearl_(32)</code>) được giữ nguyên tên và vị trí, tên phải khớp <code>accessories[].nameAccessory</code> trong <code>J_piece_list.json</code>; mesh tên <code>*_Clone*</code> bị bỏ (game tự sinh). Dữ liệu sai → game giữ level gốc. Chỉnh <b>Scale / Lệch vị trí / Góc xoay / Zoom</b> trong cùng nhóm cho vừa khung.</td></tr>
         <tr><td>📄 JSON level</td><td>Kéo file <code>.json</code> (vd <code>J_piece_list.json</code>, <code>J_colors_finish.json</code>) vào đúng ô. Đổi là game chạy lại. Có thể thay riêng JSON, riêng model, hoặc cả hai.</td></tr>
         <tr><td>💃 Spine</td><td>Chọn <b>cùng lúc</b> 3 loại file: <code>.json</code> + <code>.atlas</code> (hoặc <code>.atlas.txt</code>) + ảnh <code>.png</code>. Chỉ nhận Spine dạng JSON, không nhận <code>.skel</code>. Dòng chữ nhỏ dưới ô ghi <b>♻ thay spine gốc</b> = spine mới thay hẳn spine cũ (file không nặng thêm); ghi <b>+ thêm vào</b> = spine mới được thêm vào file (nặng hơn), chỉ chạy nếu dev đã viết code nạp spine. Chỉ có ở build Cocos.</td></tr>
       </table></div>
@@ -406,7 +406,9 @@
       <details><summary>Kéo thả không ăn</summary>
         <p>Dùng nút 📂 / 📁 thay thế. Dùng Chrome / Edge bản mới.</p></details>
       <details><summary>Thay model xong game vẫn hiện model cũ</summary>
-        <p>Dữ liệu không khớp nên game giữ level gốc: tên mesh khác tên trong JSON level, hoặc dùng màu game chưa có. Gửi dev nội dung log. "Không tải được three.js" → cần internet để chuyển <code>.fbx</code>, hoặc dùng file <code>.glb</code>.</p></details>
+        <p>Dữ liệu không khớp nên game giữ level gốc: tên mesh khác tên trong JSON level, hoặc dùng màu game chưa có. Log ghi <code>Scene không có piece mẫu (PieceElement) để clone</code> → lỗi ở build game, không phải ở file của bạn: scene phải còn ít nhất 1 piece đã setup đầy đủ (dev xem mục <i>Dựng model từ GLB</i>). Gửi dev nội dung log. "Không tải được three.js" → cần internet để chuyển <code>.fbx</code>, hoặc dùng file <code>.glb</code>.</p></details>
+      <details><summary>Thay model xong bị mất phụ kiện (nút, hạt trang trí…)</summary>
+        <p>Log của tool ghi <code>⚠ x/y phụ kiện trong J_piece_list không có trong model</code> → tên mesh con trong model khác <code>nameAccessory</code> trong JSON, hoặc mesh đó không nằm bên trong đúng piece. Sửa tên / cha-con trong file model. Log tool báo đủ mà game vẫn mất → build game cũ, chưa có bản <code>RuntimeLevelModel.ts</code> giữ phụ kiện; báo dev build lại.</p></details>
       <details><summary>Model mới lệch / quá to / quá nhỏ / sai hướng</summary>
         <p>Chỉnh Scale model, Lệch vị trí X/Y/Z, Góc xoay X/Y/Z, Zoom trong nhóm Level. Sợi chạy sai hướng → đổi Trục fade.</p></details>
       <details><summary>File export quá nặng sau khi thay model</summary>
@@ -862,8 +864,8 @@ const pieceStr = PlayableConfig.getString('levelPieceJson', ''); // '' = JSON g�
 LevelController.instance.Init();</code></pre></li>
           <li><b>Game đọc JSON mới</b><span class="muted">Ở chỗ đang đọc <code>JsonAsset</code> (vd <code>LevelController</code>):</span>
 <pre><code>const obj = RuntimeLevelModel.pieceData ?? this.dataPieceJson.json;</code></pre></li>
-          <li><b>Dựng model từ GLB</b><span class="muted">Copy <code>parseGlb</code>, <code>dataUrlToBuffer</code>, <code>createPieceMesh</code> từ <code>RuntimeLevelModel.ts</code>. Mỗi mesh = clone piece mẫu trong scene rồi thay mesh:</span>
-<pre><code>const nodes = parseGlb(dataUrlToBuffer(modelUrl)); // [{ name, world, positions, normals, uvs, indices }]
+          <li><b>Dựng model từ GLB</b><span class="muted">Copy <code>parseGlb</code>, <code>dataUrlToBuffer</code>, <code>createPieceMesh</code>, <code>accessoryMaterial</code> từ <code>RuntimeLevelModel.ts</code>. Mỗi mesh cấp trên = clone <b>piece mẫu trong scene</b> rồi thay mesh. Scene build phải còn ít nhất 1 piece đã setup đủ (MeshRenderer material fade, MeshCollider, RigidBody, FadeThread, PieceElement) — kéo thẳng prefab từ <code>.fbx</code> vào làm <code>modelLevel</code> là <b>không có piece mẫu</b>, game sẽ giữ level gốc:</span>
+<pre><code>const nodes = parseGlb(dataUrlToBuffer(modelUrl)); // [{ name, world, positions, normals, uvs, indices, meshIndex, accessories }]
 const q = new Quat(), t = new Vec3(), sc = new Vec3();
 for (const n of nodes) {
     const node = instantiate(template);              // giữ material, collider, script của piece gốc
@@ -875,8 +877,11 @@ for (const n of nodes) {
     Mat4.toRTS(n.world, q, t, sc);
     node.setRTS(q, t, sc);
     newRoot.addChild(node);
+    // Phụ kiện (mesh lồng trong piece, trừ *_Clone*): node con, transform = inverse(piece.world) * acc.world,
+    // gắn AccessoryController + đưa vào PieceElement.accessories; màu theo accessories[].textureNames (Button_Red → Red)
 }
-oldRoot.destroy();</code></pre></li>
+oldRoot.destroy();</code></pre>
+<span class="muted">Phụ kiện sinh lúc chạy không có RigidBody → <code>AccessoryController.Jump()</code> có nhánh tween bay lên rồi biến mất. <code>PieceElement.Init()</code> bỏ node <code>AccessoryController</code> khỏi template để piece con không mang phụ kiện.</span></li>
           <li><b>Thông số đặt model</b><span class="muted">Chỉnh được khi đang chơi → <code>on()</code>; chỉ đọc lúc khởi động → <code>reload: true</code>:</span>
 <pre><code>PlayableConfig.declare('modelScale', 'float', 1, { group: 'Level', label: 'Scale model', min: 0.1, max: 5, step: 0.01 });
 PlayableConfig.on('modelScale', () =&gt; this.applyTransform(), RuntimeLevelModel);

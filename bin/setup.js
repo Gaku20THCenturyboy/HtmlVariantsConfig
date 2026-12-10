@@ -120,11 +120,33 @@ function install() {
     if (!dryRun) fs.copyFileSync(path.join(src, name), to);
     console.log(`  ${tag}  ${rel(to)}`);
   }
+  linkClaudeMd(root, e.dest, rel);
   if (moved && engine === 'cocos') {
     console.log(`⚠ Sửa import cũ (vd '../Playable/PlayableConfig') thành:`);
     console.log(`    import { PlayableConfig } from 'db://assets/Playable/PlayableConfig';`);
   }
   console.log(dryRun ? 'Xong (dry-run).' : '✓ Xong. Quay lại editor để import, rồi commit thư mục Playable.');
+}
+
+// CLAUDE.md ở gốc project: thêm (hoặc cập nhật) 1 đoạn trỏ tới <dest>/CLAUDE.md (hướng dẫn setup dành cho Claude Code).
+// Chỉ đụng tới phần giữa 2 marker, phần còn lại của file giữ nguyên.
+function linkClaudeMd(root, dest, rel) {
+  const S = '<!-- playable-config:start -->', E = '<!-- playable-config:end -->';
+  const block = [
+    S,
+    '## PlayableConfig / Edit Preview',
+    `Before adding or changing anything editable in Edit Preview (PlayableConfig get/declare, PlayableImage,`,
+    `replacing images / audio / spine / model, preview.config.json), read \`${dest}/CLAUDE.md\` first and follow it.`,
+    E,
+  ].join('\n');
+  const file = path.join(root, 'CLAUDE.md');
+  const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const i = cur.indexOf(S), j = cur.indexOf(E);
+  const next = i >= 0 && j > i ? cur.slice(0, i) + block + cur.slice(j + E.length)
+    : (cur ? cur.replace(/\s*$/, '\n\n') : '') + block + '\n';
+  if (next === cur) return;
+  if (!dryRun) fs.writeFileSync(file, next);
+  console.log(`  ${cur ? 'cập nhật' : 'mới   '}  ${rel(file)} (trỏ tới ${dest}/CLAUDE.md cho Claude Code)`);
 }
 
 async function check() {

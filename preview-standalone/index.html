@@ -374,7 +374,7 @@ function mergeSchema(list, live) {
     if (live) log(`+ auto: ${p.key} (${p.type}, default ${short(p.default)})`);
   }
   if (live && !schemaReceived) { schemaReceived = true; changed = true; }
-  if (live) saveSchemaCache(list);
+  if (live) { saveSchemaCache(list); schedulePruneAuto(); }
   if (lunaChanged) lunaOnSchema(); // Unity: nối ô ImageSource/AudioSource với asset build (+ ẩn danh sách đầy đủ)
   else if (changed) { renderGroups(); renderFields(); }
 }
@@ -383,10 +383,29 @@ function mergeSchema(list, live) {
 const cacheKey = () => 'edit-preview-schema:' + (CONFIG.exportName || (SOURCE ? SOURCE.name : ''));
 function saveSchemaCache(list) {
   try {
-    const all = JSON.parse(localStorage.getItem(cacheKey()) || '{}');
+    // Game luôn gửi TOÀN BỘ key đã khai báo trong lần chạy này → ghi đè (key đã xoá khỏi code sẽ rơi khỏi cache)
+    const all = {};
     list.forEach(r => { if (r && r.key) all[r.key] = r; });
     localStorage.setItem(cacheKey(), JSON.stringify(all));
   } catch (e) { }
+}
+// Ô auto (từ cache cũ) mà game không còn khai báo: bỏ đi sau khi game báo xong (chờ thêm vì game có thể báo dần).
+// Ô đã chỉnh giá trị thì giữ lại (kèm badge ⚠) để không mất dữ liệu.
+let pruneTimer = null;
+function schedulePruneAuto() {
+  clearTimeout(pruneTimer);
+  pruneTimer = setTimeout(() => {
+    pruneTimer = null;
+    if (!schemaReceived) return;
+    const gone = Object.values(PARAM).filter(p => p.auto && !seenKeys.has(p.key) && values[p.key] === p.default).map(p => p.key);
+    if (!gone.length) return;
+    gone.forEach(dropParam);
+    const before = SCHEMA.length;
+    for (let i = SCHEMA.length - 1; i >= 0; i--) if (!SCHEMA[i].params.length && !(CONFIG.groups || []).some(x => x.group === SCHEMA[i].group)) SCHEMA.splice(i, 1);
+    if (SCHEMA.length !== before) activeGroup = Math.min(activeGroup, Math.max(0, SCHEMA.length - 1));
+    log('− bỏ ô game không còn khai báo: ' + gone.join(', '));
+    renderGroups(); renderFields();
+  }, 3000);
 }
 function loadSchemaCache() {
   try { mergeSchema(Object.values(JSON.parse(localStorage.getItem(cacheKey()) || '{}')), false); } catch (e) { }
@@ -430,6 +449,7 @@ const replaceableSpine = p => !!p && p.type === 'spine' && !!p.spineSrc && Array
 const needsReload = p => !!p && (p.htmlOnly || p.type === 'audio' || p.reload || replaceableSpine(p));
 const mimeOf = url => { const m = /^data:([^;,]+)/i.exec(url || ''); return m ? m[1].toLowerCase().replace('audio/mp3', 'audio/mpeg') : ''; };
 const composeCache = new Map(); // uuid -> { sig, out }
+const assetZipCache = new Map(); // sig -> { b64 đã thay, state } (preview reload nhiều lần không nén lại zip)
 
 function loadImg(src) {
   return new Promise((ok, fail) => {
@@ -887,6 +907,31 @@ function strEnd(text, i) {
 const nativePageRe = uuid => new RegExp(`/native/[0-9a-f]{2}/${uuid}(?:\\.[0-9a-f]{5})?\\.(png|jpe?g|webp)$`, 'i');
 const spineZipCache = new Map(); // sig -> b64 đã thay (preview reload nhiều lần)
 
+// super-html (bản mới) chèn 1 ký tự rác vào mọi data URL ở vị trí window.oasjidx, getRes() cắt ký tự đó đi khi đọc.
+// → đọc asset gốc: bỏ ký tự rác; ghi asset mới: chèn ký tự rác (không thì getRes cắt mất 1 ký tự thật → file hỏng).
+const superIdxCache = new Map();
+async function superIdxOf(text) {
+  const m = /oasjidx\s*=\s*(\d+)/.exec(text);
+  if (m) return +m[1];
+  const zm = /window\.__zip\s*=\s*"([A-Za-z0-9+/=]+)"/.exec(text);
+  if (!zm) return 0;
+  const sig = zm[1].length + '|' + zm[1].slice(0, 64) + zm[1].slice(-64);
+  if (superIdxCache.has(sig)) return superIdxCache.get(sig);
+  let idx = 0;
+  try {
+    const zin = await (await loadJSZip()).loadAsync(zm[1], { base64: true });
+    for (const n of Object.keys(zin.files)) {
+      if (zin.files[n].dir || !/\.js$/i.test(n)) continue;
+      const mm = /oasjidx\s*=\s*(\d+)/.exec(await zin.files[n].async('string'));
+      if (mm) { idx = +mm[1]; break; }
+    }
+  } catch (e) { }
+  superIdxCache.clear(); superIdxCache.set(sig, idx);
+  return idx;
+}
+const superStrip = (u, l) => l && typeof u === 'string' && u.startsWith('data:') && u.length > l ? u.slice(0, l) + u.slice(l + 1) : u;
+const superPad = (u, l) => l && typeof u === 'string' && u.startsWith('data:') && u.length >= l ? u.slice(0, l) + 'A' + u.slice(l) : u;
+
 async function patchSpine(text, vals, where = '', verbose = false) {
   const done = new Set(), skipped = new Set(), items = [];
   for (const [k, v] of Object.entries(vals)) {
@@ -898,6 +943,7 @@ async function patchSpine(text, vals, where = '', verbose = false) {
     items.push({ key: k, p, d, v, pages: atlasPages(d.atlas), dataDone: false, imgDone: 0 });
   }
   if (!items.length || (!text.includes('window.__res') && !text.includes('window.__zip'))) return { text, done, skipped };
+  const sidx = await superIdxOf(text);
 
   // 1) __res: các file import json chứa spine + ảnh page
   const keyRe = /"(assets\/[^"]*\/import\/[^"]*\.json)":"/g;
@@ -919,7 +965,7 @@ async function patchSpine(text, vals, where = '', verbose = false) {
     it.pages.forEach((pg, i) => {
       const mm = nativeRe(it.p.spineSrc.pageUuids[i]).exec(text);
       if (!mm) return;
-      text = text.slice(0, mm.index) + mm[1] + it.d.textures[pg] + '"' + text.slice(mm.index + mm[0].length);
+      text = text.slice(0, mm.index) + mm[1] + superPad(it.d.textures[pg], sidx) + '"' + text.slice(mm.index + mm[0].length);
       it.imgDone++;
     });
   }
@@ -945,12 +991,17 @@ async function patchSpine(text, vals, where = '', verbose = false) {
           if (spineSwapInJson(obj, items.filter(it => !it.dataDone))) { zin.file(n, JSON.stringify(obj)); changed = true; }
           continue;
         }
-        for (const it of items) it.pages.forEach((pg, i) => {
-          if (!nativePageRe(it.p.spineSrc.pageUuids[i]).test(n)) return;
-          const bytes = dataUrlBytes(it.d.textures[pg]);
-          if (!bytes) return;
-          zin.file(n, bytes.bytes); it.imgDone++; changed = true;
-        });
+        const hits = [];
+        for (const it of items) it.pages.forEach((pg, i) => { if (nativePageRe(it.p.spineSrc.pageUuids[i]).test(n)) hits.push([it, pg]); });
+        if (!hits.length) continue;
+        // super-html lưu native trong zip dạng chuỗi data URL → ghi lại đúng dạng đó (byte thô làm atob của game lỗi)
+        const head = await f.async('uint8array');
+        const asText = head.length > 5 && String.fromCharCode(...head.subarray(0, 5)) === 'data:';
+        for (const [it, pg] of hits) {
+          const url = it.d.textures[pg], bytes = asText ? null : dataUrlBytes(url);
+          if (asText ? !/^data:/.test(url || '') : !bytes) continue;
+          zin.file(n, asText ? superPad(url, sidx) : bytes.bytes); it.imgDone++; changed = true;
+        }
       }
       const b64out = changed ? await zin.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 9 } }) : b64;
       res = { b64: b64out, state: items.map((it, i) => [it.dataDone !== before[i][0], it.imgDone - before[i][1]]) };
@@ -984,36 +1035,93 @@ async function patchAssets(text, vals, where = '', verbose = false, images = tru
     if (!v || typeof v !== 'string') continue;
     if ((images && replaceable(p)) || replaceableAudio(p)) (byUuid[p.replaceUuid] ||= []).push({ key: k, p, url: v });
   }
-  for (const [uuid, items] of Object.entries(byUuid)) {
-    const m = nativeRe(uuid).exec(text);
-    if (!m) continue;
-    const orig = m[3], keys = items.map(i => i.key).join(', ');
-    const audio = items[0].p.type === 'audio';
-    let out;
-    if (audio) {
+  // Tính dữ liệu mới cho 1 asset gốc (orig = data URL gốc, ext = đuôi file). null = bỏ qua.
+  const replaceOne = async (uuid, items, orig, ext) => {
+    const keys = items.map(i => i.key).join(', ');
+    if (items[0].p.type === 'audio') {
       // Nhiều sound dùng chung 1 file clip → chỉ thay được 1 lần, lấy ô cuối
       const it = items[items.length - 1];
       if (items.some(i => i.url !== it.url)) log(`⚠ ${where} ${keys} dùng chung 1 file clip nhưng chọn file khác nhau → dùng ${it.key}`);
       if (mimeOf(it.url) !== mimeOf(orig)) {
         log(`⚠ ${where} ${keys}: file mới là ${mimeOf(it.url) || '?'}, clip gốc là ${mimeOf(orig)} → bỏ qua (chọn file cùng định dạng với clip gốc)`);
         items.forEach(i => skipped.add(i.key));
-        continue;
+        return null;
       }
-      out = it.url;
-    } else {
-      const sig = orig.length + '|' + items.map(i => i.key + ':' + JSON.stringify(i.p.replaceRect) + ':' + i.p.replaceFit + ':' + i.url).join('\n');
-      const hit = composeCache.get(uuid);
-      if (hit && hit.sig === sig) out = hit.out;
-      else {
-        try { out = await composeImage(orig, m[2], items); }
-        catch (err) { log(`⚠ ${where} ${keys}: ${err.message} → dùng cách thêm`); continue; }
-        composeCache.set(uuid, { sig, out });
-      }
+      return it.url;
     }
-    text = text.slice(0, m.index) + m[1] + out + '"' + text.slice(m.index + m[0].length);
+    const sig = orig.length + '|' + items.map(i => i.key + ':' + JSON.stringify(i.p.replaceRect) + ':' + i.p.replaceFit + ':' + i.url).join('\n');
+    const hit = composeCache.get(uuid);
+    if (hit && hit.sig === sig) return hit.out;
+    try {
+      const out = await composeImage(orig, ext, items);
+      composeCache.set(uuid, { sig, out });
+      return out;
+    } catch (err) { log(`⚠ ${where} ${keys}: ${err.message} → dùng cách thêm`); return null; }
+  };
+  const report = (items, origLen, outLen) => {
     items.forEach(i => done.add(i.key));
-    if (verbose) log(`♻ ${where} thay ${audio ? 'clip' : 'ảnh'} gốc ${keys}: ${(orig.length * 0.75 / 1024).toFixed(0)} KB → ${(out.length * 0.75 / 1024).toFixed(0)} KB`);
+    if (verbose || items[0].p.type === 'audio') log(`♻ ${where} thay ${items[0].p.type === 'audio' ? 'clip' : 'ảnh'} gốc ${items.map(i => i.key).join(', ')}: ${(origLen / 1024).toFixed(0)} KB → ${(outLen / 1024).toFixed(0)} KB`);
+  };
+  const sidx = Object.keys(byUuid).length ? await superIdxOf(text) : 0;
+  // 1) window.__res (data URL trong text)
+  const inZip = [];
+  for (const [uuid, items] of Object.entries(byUuid)) {
+    const m = nativeRe(uuid).exec(text);
+    if (!m) { inZip.push([uuid, items]); continue; }
+    const orig = superStrip(m[3], sidx), out = await replaceOne(uuid, items, orig, m[2]);
+    if (out == null) continue;
+    text = text.slice(0, m.index) + m[1] + superPad(out, sidx) + '"' + text.slice(m.index + m[0].length);
+    report(items, orig.length * 0.75, out.length * 0.75);
   }
+  // 2) window.__zip (bản super-html "min" nén native — mp3, 1 số ảnh — vào zip base64)
+  const zm = inZip.length && /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
+  if (zm) {
+    const b64 = zm[2];
+    const sig = b64.length + '|' + b64.slice(0, 64) + b64.slice(-64) + '|' + inZip.map(([u, its]) => u + its.map(i => i.key + ':' + JSON.stringify(i.p.replaceRect) + ':' + i.p.replaceFit + ':' + i.url.length + i.url.slice(-64)).join(',')).join('|');
+    let res = assetZipCache.get(sig);
+    if (!res) {
+      const zin = await (await loadJSZip()).loadAsync(b64, { base64: true });
+      const names = Object.keys(zin.files).filter(n => !zin.files[n].dir);
+      const state = [], missing = [];
+      // File "__res" trong zip: map JSON path -> data URL (super-html gộp vào window.__res lúc chạy)
+      let resMap = null, resDirty = false;
+      if (zin.files.__res) try { resMap = JSON.parse(await zin.files.__res.async('string')); } catch (e) { }
+      for (const [uuid, items] of inZip) {
+        const re = new RegExp(`/native/[0-9a-f]{2}/${uuid}(?:\\.[0-9a-f]{5})?\\.(png|jpe?g|webp|mp3|ogg|wav|m4a)$`, 'i');
+        const n = names.find(x => re.test(x));
+        const rk = !n && resMap ? Object.keys(resMap).find(x => re.test(x) && typeof resMap[x] === 'string') : null;
+        if (rk) {
+          const orig = superStrip(resMap[rk], sidx);
+          const out = await replaceOne(uuid, items, orig, re.exec(rk)[1].toLowerCase());
+          if (out == null) continue;
+          resMap[rk] = superPad(out, sidx); resDirty = true;
+          state.push([items.map(i => i.key), orig.length * 0.75, out.length * 0.75]);
+          continue;
+        }
+        if (!n) { missing.push(items.map(i => i.key)); continue; }
+        const ext = re.exec(n)[1].toLowerCase();
+        const mime = /mp3/.test(ext) ? 'audio/mpeg' : ext === 'ogg' ? 'audio/ogg' : ext === 'wav' ? 'audio/wav' : ext === 'm4a' ? 'audio/mp4' : mimeOfExt(ext);
+        // super-html lưu native trong zip dạng CHUỖI data URL (loader game atob phần sau dấu phẩy); phòng hờ bản lưu byte thô
+        const ob = await zin.files[n].async('uint8array');
+        const asText = ob.length > 5 && String.fromCharCode(...ob.subarray(0, 5)) === 'data:';
+        const orig = asText ? superStrip(new TextDecoder().decode(ob), sidx) : `data:${mime};base64,` + lmBytesToB64(ob);
+        const out = await replaceOne(uuid, items, orig, ext);
+        if (out == null) continue;
+        const nb = asText ? null : dataUrlBytes(out);
+        if (!asText && !nb) continue;
+        zin.file(n, asText ? superPad(out, sidx) : nb.bytes);
+        state.push([items.map(i => i.key), orig.length * 0.75, out.length * 0.75]);
+      }
+      if (resDirty) zin.file('__res', JSON.stringify(resMap));
+      const b64out = state.length ? await zin.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 6 } }) : b64;
+      res = { b64: b64out, state, missing };
+      assetZipCache.clear(); assetZipCache.set(sig, res);
+    }
+    for (const ks of res.missing) if (verbose || PARAM[ks[0]].type === 'audio') log(`⚠ ${where} ${ks.join(', ')}: không tìm thấy ${PARAM[ks[0]].type === 'audio' ? 'clip' : 'ảnh'} gốc (${PARAM[ks[0]].replaceUuid}) trong file build → không thay được`);
+    for (const [ks, ol, nl] of res.state) report(ks.map(k => byUuid[PARAM[k].replaceUuid].find(i => i.key === k)), ol, nl);
+    if (res.b64 !== b64) text = text.slice(0, zm.index) + zm[1] + res.b64 + zm[3] + text.slice(zm.index + zm[0].length);
+  } else if (where === 'preview') for (const [uuid, items] of inZip) // export gói zip: clip có thể nằm ở file khác (res.js) → chỉ báo lúc preview
+    log(`⚠ ${where} ${items.map(i => i.key).join(', ')}: không tìm thấy ${items[0].p.type === 'audio' ? 'clip' : 'ảnh'} gốc (${uuid}) trong file build → không thay được`);
   // Spine (Cocos): SkeletonData + ảnh page gốc luôn thay (cả lúc preview)
   const sr = await patchSpine(text, vals, where, verbose);
   text = sr.text; sr.done.forEach(k => done.add(k)); sr.skipped.forEach(k => skipped.add(k));
@@ -1046,221 +1154,233 @@ async function buildHtml(html, vals, preview, replace, where = '', verbose = fal
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + tag) : tag + html;
 }
 
-// ===== Model level: XOÁ TẬN GỐC mesh model cũ khỏi build khi Export (không phải thêm) =====
-// Game (RuntimeLevelModel) thay model thành công -> postMessage {type:'level-model-replaced', key, meshes:[uuid...]}
-// = các mesh asset CHỈ model cũ dùng. Export: mỗi mesh thu còn 1 tứ diện nhỏ — sửa struct (vertexBundles/primitives)
-// trong import json (thường nằm trong pack) + ghi đè file native .bin. Giữ minPosition/maxPosition (auto-fit, culling).
-// Scene vẫn đủ asset + node -> engine load bình thường; game huỷ model cũ và dựng model mới y như lúc preview.
-// Chỉ xoá khi preview với ĐÚNG model đang chọn đã báo thay thành công (model lỗi -> game giữ model gốc -> không được xoá).
-let lmStrip = null;      // { key, value, meshes }
-let lmPreviewVals = {};  // values của lần reload gần nhất (để biết message thuộc model nào)
-
-// gfx.Format (Cocos 3.8) -> số byte / phần tử, chỉ các format thường gặp trong vertex attribute
-const LM_FMT_SIZE = {
-  1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 2, 9: 2, 10: 2, 11: 4, 12: 4, 13: 4, 14: 2, 15: 2, 16: 2, 17: 2,
-  18: 4, 19: 4, 20: 4, 21: 8, 22: 8, 23: 8, 24: 3, 25: 3, 26: 3, 27: 3, 28: 3, 29: 6, 30: 6, 31: 6, 32: 12, 33: 12, 34: 12,
-  35: 4, 36: 4, 37: 4, 38: 4, 39: 4, 40: 4, 41: 8, 42: 8, 43: 8, 44: 16, 45: 16, 46: 16, 47: 2, 48: 4, 49: 2, 50: 2, 51: 4, 52: 4,
-};
-const LM_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-// uuid nén trong config.json ("13pxZuFbBH9p3V66kqFzes@10d60") -> uuid đầy đủ ("13a7166e-15b0-...@10d60")
-function lmDecodeUuid(s) {
-  const at = s.indexOf('@'), base = at < 0 ? s : s.slice(0, at);
-  if (base.length !== 22) return s;
-  let hex = base.slice(0, 2);
-  for (let i = 2; i < 22; i += 2) {
-    const a = LM_B64.indexOf(base[i]), b = LM_B64.indexOf(base[i + 1]);
-    hex += (a >> 2).toString(16) + (((a & 3) << 2) | (b >> 4)).toString(16) + (b & 15).toString(16);
-  }
-  const u = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  return at < 0 ? u : u + s.slice(at);
-}
-function lmB64ToBytes(b64) {
-  const s = atob(b64), out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
-}
-function lmBytesToB64(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-// float -> half float (đủ cho số nhỏ dương / 0)
-function lmHalf(f) {
-  if (!f) return 0;
-  const b = new DataView(new ArrayBuffer(4)); b.setFloat32(0, f);
-  const x = b.getUint32(0), s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 127 + 15, m = x & 0x7fffff;
-  if (e <= 0) return s | ((m | 0x800000) >> (14 - e));
-  return s | (e << 10) | (m >> 13);
-}
-const lmEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-// Vị trí '}' đóng của object JSON bắt đầu tại text[i] === '{' (bỏ qua chuỗi)
-function lmJsonEnd(text, i) {
-  let depth = 0, str = false;
-  for (let k = i; k < text.length; k++) {
-    const c = text.charCodeAt(k);
-    if (str) { if (c === 92) k++; else if (c === 34) str = false; continue; }
-    if (c === 34) str = true;
-    else if (c === 123 || c === 91) depth++;
-    else if (c === 125 || c === 93) { if (--depth === 0) return k + 1; }
-  }
-  return -1;
-}
-
-// Tìm struct mesh ({vertexBundles:[], primitives:[]}) trong dữ liệu đã deserialize-dạng-mảng của 1 asset
-function lmFindStruct(o, depth = 0) {
-  if (!o || typeof o !== 'object' || depth > 12) return null;
-  if (!Array.isArray(o) && Array.isArray(o.vertexBundles) && Array.isArray(o.primitives)) return o;
-  for (const v of Array.isArray(o) ? o : Object.values(o)) {
-    const r = lmFindStruct(v, depth + 1);
-    if (r) return r;
-  }
-  return null;
-}
-
-// Thu struct về 1 tứ diện nhỏ (4 đỉnh, 4 tam giác), giữ nguyên layout attribute -> trả bytes .bin mới.
-// null = mesh đặc biệt (morph / skin / cluster / dynamic) -> không đụng.
-function lmTinyMesh(st) {
-  if (st.morph || st.dynamic || (st.jointMaps && st.jointMaps.length) || st.primitives.some(p => p.cluster)) return null;
-  const s = 1e-5, P = [[0, 0, 0], [s, 0, 0], [0, s, 0], [0, 0, s]];
-  const IDX = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3];
-  const chunks = [];
-  let off = 0;
-  const pad = a => { const p = (a - off % a) % a; if (p) { chunks.push(new Uint8Array(p)); off += p; } };
-  for (const vb of st.vertexBundles) {
-    const stride = vb.view.stride, buf = new Uint8Array(stride * 4), dv = new DataView(buf.buffer);
-    let ao = 0;
-    for (const at of vb.attributes || []) {
-      if (at.name === 'a_position' && (at.format === 32 || at.format === 29)) { // RGB32F | RGB16F (mesh quantized)
-        for (let v = 0; v < 4; v++) for (let c = 0; c < 3; c++) {
-          if (at.format === 32) dv.setFloat32(v * stride + ao + c * 4, P[v][c], true);
-          else dv.setUint16(v * stride + ao + c * 2, lmHalf(P[v][c]), true);
-        }
-      }
-      ao += LM_FMT_SIZE[at.format] || 0;
-    }
-    pad(4);
-    vb.view = { offset: off, length: buf.length, count: 4, stride };
-    chunks.push(buf); off += buf.length;
-  }
-  for (const p of st.primitives) {
-    if (!p.indexView) continue;
-    const is = p.indexView.stride || 2, buf = new Uint8Array(IDX.length * is), dv = new DataView(buf.buffer);
-    IDX.forEach((x, i) => is === 4 ? dv.setUint32(i * 4, x, true) : is === 2 ? dv.setUint16(i * 2, x, true) : dv.setUint8(i, x));
-    pad(4);
-    p.indexView = { offset: off, length: buf.length, count: IDX.length, stride: is };
-    chunks.push(buf); off += buf.length;
-  }
-  // Dữ liệu mới là dạng thô -> bỏ cờ nén (zlib) / mã hoá (meshopt). GIỮ quantized: attribute vẫn RGB16F...,
-  // máy không hỗ trợ half-float vertex thì engine tự dequantize như mesh gốc.
-  delete st.compressed; delete st.encoded;
-  const out = new Uint8Array(off);
-  let o = 0;
-  for (const c of chunks) { out.set(c, o); o += c.length; }
-  return out;
-}
-
-// Danh sách mesh được phép xoá cho bộ giá trị export này (rỗng = không xoá)
-function lmStripList(vals) {
-  if (!lmStrip || !vals[lmStrip.key] || vals[lmStrip.key] !== lmStrip.value) return [];
-  return lmStrip.meshes;
-}
-
-// Xoá tận gốc mesh trong 1 file text (HTML super-html, hoặc res.js / index.html trong zip).
-// window.__res: map path -> text json / data URI; window.__zip: zip base64 (super-html nén import json lớn vào đây).
-async function lmStripMeshes(text, vals, where = '', verbose = false) {
-  const meshes = lmStripList(vals);
-  const none = { text, n: 0, saved: 0 };
-  if (!meshes.length) {
-    if (verbose && Object.keys(vals).some(k => PARAM[k] && PARAM[k].type === 'model' && vals[k]))
-      log(`+ ${where} model mới được THÊM (model gốc vẫn còn): preview chưa báo thay model thành công — Load/Reload preview với model này rồi Export lại`);
-    return none;
-  }
-  const rm = /window\.__res\s*=\s*\{/.exec(text);
-  if (!rm) return none;
-  const rs = rm.index + rm[0].length - 1, re = lmJsonEnd(text, rs);
-  if (re < 0) { log(`⚠ ${where} không đọc được window.__res → giữ model gốc`); return none; }
-  let res;
-  try { res = JSON.parse(text.slice(rs, re)); } catch (e) { log(`⚠ ${where} window.__res lỗi JSON → giữ model gốc`); return none; }
-  const zm = /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
-  let zip = null;
-  if (zm) zip = await (await loadJSZip()).loadAsync(zm[2], { base64: true });
-
-  const keys = [...Object.keys(res), ...(zip ? Object.keys(zip.files).filter(n => !zip.files[n].dir) : [])];
-  const getText = async k => (k in res ? res[k] : zip && zip.files[k] ? await zip.files[k].async('string') : null);
-  let zipDirty = false;
-  const setVal = (k, v) => { if (k in res) res[k] = v; else { zip.file(k, v); zipDirty = true; } };
-
-  // uuid -> { prefix 'assets/<bundle>/', cfg, idx }
-  const byUuid = {};
-  for (const k of keys) {
-    const m = /^(assets\/[^/]+\/)config(?:\.[0-9a-f]+)?\.json$/.exec(k);
-    if (!m) continue;
-    let cfg; try { cfg = JSON.parse(await getText(k)); } catch (e) { continue; }
-    (cfg.uuids || []).forEach((u, idx) => { byUuid[lmDecodeUuid(u)] = { prefix: m[1], cfg, idx }; });
-  }
-
-  const imports = new Map(); // key import -> object đã parse (nhiều mesh chung 1 pack)
-  const findKey = re => keys.find(k => re.test(k));
-  let n = 0, saved = 0;
-  const miss = [];
-  for (const uuid of meshes) {
-    const e = byUuid[uuid];
-    if (!e) { miss.push(uuid); continue; }
-    const packs = e.cfg.packs || {};
-    const pid = Object.keys(packs).find(p => packs[p].includes(e.idx));
-    const iname = pid || uuid;
-    const ikey = findKey(new RegExp(`^${lmEsc(e.prefix)}import/${lmEsc(iname.slice(0, 2))}/${lmEsc(iname)}(?:\\.[0-9a-f]+)?\\.json$`));
-    const nkey = findKey(new RegExp(`^${lmEsc(e.prefix)}native/${lmEsc(uuid.slice(0, 2))}/${lmEsc(uuid)}(?:\\.[0-9a-f]+)?\\.bin$`));
-    if (!ikey || !nkey) { miss.push(uuid); continue; }
-    if (!imports.has(ikey)) {
-      try { imports.set(ikey, JSON.parse(await getText(ikey))); } catch (err) { miss.push(uuid); continue; }
-    }
-    const data = imports.get(ikey);
-    const section = pid ? (data[5] || [])[packs[pid].indexOf(e.idx)] : data;
-    const st = lmFindStruct(section);
-    if (!st) { miss.push(uuid); continue; }
-    const before = JSON.stringify(st);
-    const bin = lmTinyMesh(st);
-    if (!bin) { miss.push(uuid + ' (morph/skin)'); continue; }
-    // Ghi file native: trong __res là data URI, trong zip là bytes
-    if (nkey in res) {
-      const orig = res[nkey], comma = orig.indexOf(',');
-      saved += orig.length;
-      res[nkey] = (comma > 0 ? orig.slice(0, comma + 1) : 'data:application/octet-stream;base64,') + lmBytesToB64(bin);
-      saved -= res[nkey].length;
-    } else {
-      saved += (await zip.files[nkey].async('uint8array')).length * 4 / 3;
-      zip.file(nkey, bin); zipDirty = true;
-    }
-    saved += before.length - JSON.stringify(st).length;
-    n++;
-  }
-  if (!n) {
-    if (verbose) log(`⚠ ${where} không tìm thấy mesh model gốc nào trong file (build khác bản đã preview?) → model gốc vẫn còn`);
-    return none;
-  }
-  for (const [k, obj] of imports) setVal(k, JSON.stringify(obj));
-  text = text.slice(0, rs) + JSON.stringify(res) + text.slice(re);
-  if (zip && zipDirty) {
-    const z2 = /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
-    const b64 = await zip.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 9 } });
-    text = text.slice(0, z2.index) + z2[1] + b64 + z2[3] + text.slice(z2.index + z2[0].length);
-  }
-  if (verbose) {
-    log(`♻ ${where} xoá tận gốc model cũ: ${n}/${meshes.length} mesh, giảm ~${(saved / 1024).toFixed(0)} KB`);
-    if (miss.length) log(`⚠ ${where} ${miss.length} mesh không xoá được (vẫn giữ): ${miss.slice(0, 5).join(', ')}${miss.length > 5 ? '…' : ''}`);
-  }
-  return { text, n, saved };
-}
-
-function lmOnMessage(d) {
-  const key = d.key || 'levelModel', value = lmPreviewVals[key];
-  if (!value) return;
-  lmStrip = { key, value, meshes: Array.isArray(d.meshes) ? d.meshes.filter(u => typeof u === 'string') : [] };
-  log(`Game đã thay ${key}: ${lmStrip.meshes.length} mesh model gốc sẽ bị xoá tận gốc khi Export`);
-}
+// ===== Model level: XOÁ TẬN GỐC mesh model cũ khỏi build khi Export (không phải thêm) =====
+// Game (RuntimeLevelModel) thay model thành công -> postMessage {type:'level-model-replaced', key, meshes:[uuid...]}
+// = các mesh asset CHỈ model cũ dùng. Export: mỗi mesh thu còn 1 tứ diện nhỏ — sửa struct (vertexBundles/primitives)
+// trong import json (thường nằm trong pack) + ghi đè file native .bin. Giữ minPosition/maxPosition (auto-fit, culling).
+// Scene vẫn đủ asset + node -> engine load bình thường; game huỷ model cũ và dựng model mới y như lúc preview.
+// Chỉ xoá khi preview với ĐÚNG model đang chọn đã báo thay thành công (model lỗi -> game giữ model gốc -> không được xoá).
+let lmStrip = null;      // { key, value, meshes }
+let lmPreviewVals = {};  // values của lần reload gần nhất (để biết message thuộc model nào)
+
+// gfx.Format (Cocos 3.8) -> số byte / phần tử, chỉ các format thường gặp trong vertex attribute
+const LM_FMT_SIZE = {
+  1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 2, 9: 2, 10: 2, 11: 4, 12: 4, 13: 4, 14: 2, 15: 2, 16: 2, 17: 2,
+  18: 4, 19: 4, 20: 4, 21: 8, 22: 8, 23: 8, 24: 3, 25: 3, 26: 3, 27: 3, 28: 3, 29: 6, 30: 6, 31: 6, 32: 12, 33: 12, 34: 12,
+  35: 4, 36: 4, 37: 4, 38: 4, 39: 4, 40: 4, 41: 8, 42: 8, 43: 8, 44: 16, 45: 16, 46: 16, 47: 2, 48: 4, 49: 2, 50: 2, 51: 4, 52: 4,
+};
+const LM_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+// uuid nén trong config.json ("13pxZuFbBH9p3V66kqFzes@10d60") -> uuid đầy đủ ("13a7166e-15b0-...@10d60")
+function lmDecodeUuid(s) {
+  const at = s.indexOf('@'), base = at < 0 ? s : s.slice(0, at);
+  if (base.length !== 22) return s;
+  let hex = base.slice(0, 2);
+  for (let i = 2; i < 22; i += 2) {
+    const a = LM_B64.indexOf(base[i]), b = LM_B64.indexOf(base[i + 1]);
+    hex += (a >> 2).toString(16) + (((a & 3) << 2) | (b >> 4)).toString(16) + (b & 15).toString(16);
+  }
+  const u = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return at < 0 ? u : u + s.slice(at);
+}
+function lmB64ToBytes(b64) {
+  const s = atob(b64), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+function lmBytesToB64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+// float -> half float (đủ cho số nhỏ dương / 0)
+function lmHalf(f) {
+  if (!f) return 0;
+  const b = new DataView(new ArrayBuffer(4)); b.setFloat32(0, f);
+  const x = b.getUint32(0), s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 127 + 15, m = x & 0x7fffff;
+  if (e <= 0) return s | ((m | 0x800000) >> (14 - e));
+  return s | (e << 10) | (m >> 13);
+}
+const lmEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Vị trí '}' đóng của object JSON bắt đầu tại text[i] === '{' (bỏ qua chuỗi)
+function lmJsonEnd(text, i) {
+  let depth = 0, str = false;
+  for (let k = i; k < text.length; k++) {
+    const c = text.charCodeAt(k);
+    if (str) { if (c === 92) k++; else if (c === 34) str = false; continue; }
+    if (c === 34) str = true;
+    else if (c === 123 || c === 91) depth++;
+    else if (c === 125 || c === 93) { if (--depth === 0) return k + 1; }
+  }
+  return -1;
+}
+
+// Tìm struct mesh ({vertexBundles:[], primitives:[]}) trong dữ liệu đã deserialize-dạng-mảng của 1 asset
+function lmFindStruct(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 12) return null;
+  if (!Array.isArray(o) && Array.isArray(o.vertexBundles) && Array.isArray(o.primitives)) return o;
+  for (const v of Array.isArray(o) ? o : Object.values(o)) {
+    const r = lmFindStruct(v, depth + 1);
+    if (r) return r;
+  }
+  return null;
+}
+
+// Thu struct về 1 tứ diện nhỏ (4 đỉnh, 4 tam giác), giữ nguyên layout attribute -> trả bytes .bin mới.
+// null = mesh đặc biệt (morph / skin / cluster / dynamic) -> không đụng.
+function lmTinyMesh(st) {
+  if (st.morph || st.dynamic || (st.jointMaps && st.jointMaps.length) || st.primitives.some(p => p.cluster)) return null;
+  const s = 1e-5, P = [[0, 0, 0], [s, 0, 0], [0, s, 0], [0, 0, s]];
+  const IDX = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3];
+  const chunks = [];
+  let off = 0;
+  const pad = a => { const p = (a - off % a) % a; if (p) { chunks.push(new Uint8Array(p)); off += p; } };
+  for (const vb of st.vertexBundles) {
+    const stride = vb.view.stride, buf = new Uint8Array(stride * 4), dv = new DataView(buf.buffer);
+    let ao = 0;
+    for (const at of vb.attributes || []) {
+      if (at.name === 'a_position' && (at.format === 32 || at.format === 29)) { // RGB32F | RGB16F (mesh quantized)
+        for (let v = 0; v < 4; v++) for (let c = 0; c < 3; c++) {
+          if (at.format === 32) dv.setFloat32(v * stride + ao + c * 4, P[v][c], true);
+          else dv.setUint16(v * stride + ao + c * 2, lmHalf(P[v][c]), true);
+        }
+      }
+      ao += LM_FMT_SIZE[at.format] || 0;
+    }
+    pad(4);
+    vb.view = { offset: off, length: buf.length, count: 4, stride };
+    chunks.push(buf); off += buf.length;
+  }
+  for (const p of st.primitives) {
+    if (!p.indexView) continue;
+    const is = p.indexView.stride || 2, buf = new Uint8Array(IDX.length * is), dv = new DataView(buf.buffer);
+    IDX.forEach((x, i) => is === 4 ? dv.setUint32(i * 4, x, true) : is === 2 ? dv.setUint16(i * 2, x, true) : dv.setUint8(i, x));
+    pad(4);
+    p.indexView = { offset: off, length: buf.length, count: IDX.length, stride: is };
+    chunks.push(buf); off += buf.length;
+  }
+  // Dữ liệu mới là dạng thô -> bỏ cờ nén (zlib) / mã hoá (meshopt). GIỮ quantized: attribute vẫn RGB16F...,
+  // máy không hỗ trợ half-float vertex thì engine tự dequantize như mesh gốc.
+  delete st.compressed; delete st.encoded;
+  const out = new Uint8Array(off);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+
+// Danh sách mesh được phép xoá cho bộ giá trị export này (rỗng = không xoá)
+function lmStripList(vals) {
+  if (!lmStrip || !vals[lmStrip.key] || vals[lmStrip.key] !== lmStrip.value) return [];
+  return lmStrip.meshes;
+}
+
+// Xoá tận gốc mesh trong 1 file text (HTML super-html, hoặc res.js / index.html trong zip).
+// window.__res: map path -> text json / data URI; window.__zip: zip base64 (super-html nén import json lớn vào đây).
+async function lmStripMeshes(text, vals, where = '', verbose = false) {
+  const meshes = lmStripList(vals);
+  const none = { text, n: 0, saved: 0 };
+  if (!meshes.length) {
+    if (verbose && Object.keys(vals).some(k => PARAM[k] && PARAM[k].type === 'model' && vals[k]))
+      log(`+ ${where} model mới được THÊM (model gốc vẫn còn): preview chưa báo thay model thành công — Load/Reload preview với model này rồi Export lại`);
+    return none;
+  }
+  const rm = /window\.__res\s*=\s*\{/.exec(text);
+  if (!rm) return none;
+  const rs = rm.index + rm[0].length - 1, re = lmJsonEnd(text, rs);
+  if (re < 0) { log(`⚠ ${where} không đọc được window.__res → giữ model gốc`); return none; }
+  let res;
+  try { res = JSON.parse(text.slice(rs, re)); } catch (e) { log(`⚠ ${where} window.__res lỗi JSON → giữ model gốc`); return none; }
+  const zm = /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
+  let zip = null;
+  if (zm) zip = await (await loadJSZip()).loadAsync(zm[2], { base64: true });
+  const sidx = await superIdxOf(text);
+
+  const keys = [...Object.keys(res), ...(zip ? Object.keys(zip.files).filter(n => !zip.files[n].dir) : [])];
+  const getText = async k => (k in res ? res[k] : zip && zip.files[k] ? await zip.files[k].async('string') : null);
+  let zipDirty = false;
+  const setVal = (k, v) => { if (k in res) res[k] = v; else { zip.file(k, v); zipDirty = true; } };
+
+  // uuid -> { prefix 'assets/<bundle>/', cfg, idx }
+  const byUuid = {};
+  for (const k of keys) {
+    const m = /^(assets\/[^/]+\/)config(?:\.[0-9a-f]+)?\.json$/.exec(k);
+    if (!m) continue;
+    let cfg; try { cfg = JSON.parse(await getText(k)); } catch (e) { continue; }
+    (cfg.uuids || []).forEach((u, idx) => { byUuid[lmDecodeUuid(u)] = { prefix: m[1], cfg, idx }; });
+  }
+
+  const imports = new Map(); // key import -> object đã parse (nhiều mesh chung 1 pack)
+  const findKey = re => keys.find(k => re.test(k));
+  let n = 0, saved = 0;
+  const miss = [];
+  for (const uuid of meshes) {
+    const e = byUuid[uuid];
+    if (!e) { miss.push(uuid); continue; }
+    const packs = e.cfg.packs || {};
+    const pid = Object.keys(packs).find(p => packs[p].includes(e.idx));
+    const iname = pid || uuid;
+    const ikey = findKey(new RegExp(`^${lmEsc(e.prefix)}import/${lmEsc(iname.slice(0, 2))}/${lmEsc(iname)}(?:\\.[0-9a-f]+)?\\.json$`));
+    const nkey = findKey(new RegExp(`^${lmEsc(e.prefix)}native/${lmEsc(uuid.slice(0, 2))}/${lmEsc(uuid)}(?:\\.[0-9a-f]+)?\\.bin$`));
+    if (!ikey || !nkey) { miss.push(uuid); continue; }
+    if (!imports.has(ikey)) {
+      try { imports.set(ikey, JSON.parse(await getText(ikey))); } catch (err) { miss.push(uuid); continue; }
+    }
+    const data = imports.get(ikey);
+    const section = pid ? (data[5] || [])[packs[pid].indexOf(e.idx)] : data;
+    const st = lmFindStruct(section);
+    if (!st) { miss.push(uuid); continue; }
+    const before = JSON.stringify(st);
+    const bin = lmTinyMesh(st);
+    if (!bin) { miss.push(uuid + ' (morph/skin)'); continue; }
+    // Ghi file native: trong __res là data URI, trong zip là bytes
+    if (nkey in res) {
+      const orig = superStrip(res[nkey], sidx), comma = orig.indexOf(',');
+      saved += orig.length;
+      res[nkey] = superPad((comma > 0 ? orig.slice(0, comma + 1) : 'data:application/octet-stream;base64,') + lmBytesToB64(bin), sidx);
+      saved -= res[nkey].length;
+    } else {
+      // super-html lưu native trong zip dạng chuỗi data URL → giữ đúng dạng (byte thô làm atob của game lỗi)
+      const ob = await zip.files[nkey].async('uint8array');
+      const asText = ob.length > 5 && String.fromCharCode(...ob.subarray(0, 5)) === 'data:';
+      if (asText) {
+        const orig = superStrip(new TextDecoder().decode(ob), sidx), comma = orig.indexOf(',');
+        const nv = superPad(orig.slice(0, comma + 1) + lmBytesToB64(bin), sidx);
+        saved += orig.length - nv.length;
+        zip.file(nkey, nv);
+      } else {
+        saved += ob.length * 4 / 3;
+        zip.file(nkey, bin);
+      }
+      zipDirty = true;
+    }
+    saved += before.length - JSON.stringify(st).length;
+    n++;
+  }
+  if (!n) {
+    if (verbose) log(`⚠ ${where} không tìm thấy mesh model gốc nào trong file (build khác bản đã preview?) → model gốc vẫn còn`);
+    return none;
+  }
+  for (const [k, obj] of imports) setVal(k, JSON.stringify(obj));
+  text = text.slice(0, rs) + JSON.stringify(res) + text.slice(re);
+  if (zip && zipDirty) {
+    const z2 = /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
+    const b64 = await zip.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 9 } });
+    text = text.slice(0, z2.index) + z2[1] + b64 + z2[3] + text.slice(z2.index + z2[0].length);
+  }
+  if (verbose) {
+    log(`♻ ${where} xoá tận gốc model cũ: ${n}/${meshes.length} mesh, giảm ~${(saved / 1024).toFixed(0)} KB`);
+    if (miss.length) log(`⚠ ${where} ${miss.length} mesh không xoá được (vẫn giữ): ${miss.slice(0, 5).join(', ')}${miss.length > 5 ? '…' : ''}`);
+  }
+  return { text, n, saved };
+}
+
+function lmOnMessage(d) {
+  const key = d.key || 'levelModel', value = lmPreviewVals[key];
+  if (!value) return;
+  lmStrip = { key, value, meshes: Array.isArray(d.meshes) ? d.meshes.filter(u => typeof u === 'string') : [] };
+  log(`Game đã thay ${key}: ${lmStrip.meshes.length} mesh model gốc sẽ bị xoá tận gốc khi Export`);
+}
 
 function imageReplaceNote(p) {
   if (p.type === 'spine') {
@@ -1314,7 +1434,9 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 function fieldTop(p) {
   let badge = '';
   if (p.auto) badge = '<span class="badge auto" title="Tự nhận diện từ code game (PlayableConfig)">auto</span>';
-  else if (schemaReceived && !p.htmlOnly && !seenKeys.has(p.key))
+  if (p.auto && schemaReceived && !seenKeys.has(p.key))
+    badge += '<span class="badge warn" title="Game không còn khai báo key này (đã xoá khỏi code?). Ô được giữ lại vì đã chỉnh giá trị — đặt về mặc định để ô tự biến mất.">⚠ không còn trong game</span>';
+  else if (!p.auto && schemaReceived && !p.htmlOnly && !seenKeys.has(p.key))
     badge = '<span class="badge warn" title="Game chưa báo key này. Có thể gõ sai key, code chưa build lại, hoặc node đang ẩn (PlayableImage chỉ báo khi node được bật).">⚠ chưa thấy trong game</span>';
   if (p.showIf && !PARAM[parseShowIf(p.showIf).key])
     badge += `<span class="badge warn" title="showIf trỏ tới key không tồn tại — ô luôn hiện">⚠ showIf: ${esc(p.showIf)}</span>`;
@@ -1509,12 +1631,23 @@ function renderAudioField(p) {
   const readFile = f => {
     if (!f || !/^audio\//.test(f.type)) return log('File không phải âm thanh');
     if (f.size > p.maxKB * 1024) return log(`Âm thanh quá lớn (${(f.size / 1024).toFixed(0)} KB > ${p.maxKB} KB)`);
-    const r = new FileReader(); r.onload = () => { setValue(p.key, r.result, true); sync(); }; r.readAsDataURL(f);
+    // Thử giải mã trước (game dùng Web Audio decodeAudioData) → file hỏng / sai định dạng báo ngay, không đưa vào build
+    f.arrayBuffer().then(buf => {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const head = [...new Uint8Array(buf, 0, Math.min(4, buf.byteLength))].map(b => b.toString(16).padStart(2, '0')).join(' ');
+      const ac = new AC();
+      return ac.decodeAudioData(buf.slice(0)).then(
+        ab => { ac.close(); log(`🔊 ${p.key}: ${f.name} (${f.type}, ${(f.size / 1024).toFixed(0)} KB, ${ab.duration.toFixed(2)}s) giải mã OK`); return true; },
+        err => { ac.close(); log(`⚠ ${p.key}: trình duyệt KHÔNG giải mã được ${f.name} (${f.type || '?'}, header ${head}) — ${err.message}. File có thể hỏng, hoặc đuôi .mp3 nhưng định dạng khác → convert lại sang MP3 chuẩn`); return false; });
+    }).then(ok => {
+      if (!ok) return;
+      const r = new FileReader(); r.onload = () => { setValue(p.key, r.result, true); sync(); }; r.readAsDataURL(f);
+    });
   };
   file.addEventListener('change', () => readFile(file.files[0]));
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); readFile(e.dataTransfer.files[0]); });
+  drop.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); endDrag(); drop.classList.remove('over'); readFile(e.dataTransfer.files[0]); });
   el.querySelector('.clear').onclick = () => { file.value = ''; setValue(p.key, '', true); sync(); };
   sync();
   return el;
@@ -1588,7 +1721,7 @@ function renderSpineField(p) {
   file.addEventListener('change', () => readFiles(file.files));
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); readFiles(e.dataTransfer.files); });
+  drop.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); endDrag(); drop.classList.remove('over'); readFiles(e.dataTransfer.files); });
   el.querySelector('.clear').onclick = () => { file.value = ''; setValue(p.key, '', true); sync(); };
   sync();
   return el;
@@ -1843,7 +1976,10 @@ function renderJsonField(p) {
   const drop = el.querySelector('.drop'), file = el.querySelector('input');
   const ph = el.querySelector('.ph'), sum = el.querySelector('.sum');
   const info = el.querySelector('.info'), changed = el.querySelector('.changed');
+  // Level TangleLine3D: { n, a, d, t: [dây...] } (không có "items")
+  const isTangleLevel = o => !!o && !Array.isArray(o.items) && Array.isArray(o.t);
   const describe = o => {
+    if (isTangleLevel(o)) return `level ${o.n != null ? o.n : '?'} · ${o.t.length} dây`;
     const items = o.items || [];
     if (items.length && typeof items[0] === 'object') {
       const n = items.reduce((s, i) => s + 1 + (i.texturePieceChildrentList || []).length, 0);
@@ -1864,7 +2000,7 @@ function renderJsonField(p) {
     try {
       const text = await f.text();
       const o = JSON.parse(text);
-      if (!o || !Array.isArray(o.items)) return log(`${f.name}: thiếu mảng "items"`);
+      if (!o || (!Array.isArray(o.items) && !isTangleLevel(o))) return log(`${f.name}: thiếu mảng "items" (hoặc mảng "t" của level TangleLine)`);
       p._fileName = f.name;
       log(`${f.name}: ${describe(o)}`);
       setValue(p.key, JSON.stringify(o), true); sync();

@@ -381,6 +381,9 @@
         <tr><td><code>♻ …</code></td><td>Đã thay hẳn ảnh / âm thanh gốc (tốt — file không nặng thêm).</td></tr>
         <tr><td><code>+ … thêm ảnh mới</code></td><td>Không thay được ảnh gốc, ảnh mới được thêm vào → file nặng hơn. Lý do ghi ngay sau.</td></tr>
         <tr><td><code>⚠ …</code></td><td>Cảnh báo, thường kèm lý do và cách sửa.</td></tr>
+        <tr><td><code>Game đã thay levelModel: N mesh…</code></td><td>Game báo thay model thành công → khi Export sẽ xoá tận gốc model cũ.</td></tr>
+        <tr><td><code>♻ … xoá tận gốc model cũ</code></td><td>Export: đã xoá model gốc, file nhẹ đi (số KB ghi sau).</td></tr>
+        <tr><td><code>+ … model mới được THÊM</code></td><td>Export: model gốc vẫn còn trong file. Xem mục <i>File export quá nặng sau khi thay model</i>.</td></tr>
         <tr><td><code>✓</code> / <code>✗</code></td><td>Export All: file thành công / lỗi.</td></tr>
         <tr><td><code>CTA clicked → …</code></td><td>Người chơi bấm tải game; link store là phần sau mũi tên.</td></tr>
         <tr><td><code>⚠ PlayableConfig … đã cũ</code></td><td>Build dùng thư viện bản cũ. Vẫn chỉnh được, nhưng nên báo dev cập nhật.</td></tr>
@@ -412,7 +415,13 @@
       <details><summary>Model mới lệch / quá to / quá nhỏ / sai hướng</summary>
         <p>Chỉnh Scale model, Lệch vị trí X/Y/Z, Góc xoay X/Y/Z, Zoom trong nhóm Level. Sợi chạy sai hướng → đổi Trục fade.</p></details>
       <details><summary>File export quá nặng sau khi thay model</summary>
-        <p>Model mới được nhúng thêm vào file (model gốc vẫn còn). Giảm số đỉnh của model hoặc dùng <code>.glb</code> nhẹ hơn.</p></details>
+        <p>Tool chỉ xoá được model gốc khi game báo đã thay model thành công. Làm theo thứ tự:</p>
+        <ol>
+          <li>Thả model (+ JSON level) vào, đợi game chạy xong. Log phải có dòng <code>Game đã thay levelModel: N mesh model gốc sẽ bị xoá tận gốc khi Export</code>.</li>
+          <li>Bấm Export / Export All <b>ngay</b>. Mỗi lần game reload (đổi thông số có reload, bấm ↻), tool chờ game báo lại — đợi dòng trên hiện lại rồi mới Export.</li>
+          <li>Log Export có <code>♻ xoá tận gốc model cũ: N mesh, giảm ~X KB</code> là được. Export All chỉ ghi chi tiết cho file đầu tiên, các file sau xử lý giống vậy.</li>
+        </ol>
+        <p>Không bao giờ thấy dòng <code>Game đã thay levelModel</code> → build game chưa có bước báo editor (dev xem mục <i>Báo editor để Export xoá tận gốc model cũ</i>). Lúc đó model mới chỉ được <b>thêm</b> vào file; giảm số đỉnh model (Simplify) hoặc dùng <code>.glb</code> nhẹ hơn.</p></details>
     </section>
   </div>
 
@@ -887,6 +896,14 @@ oldRoot.destroy();</code></pre>
 PlayableConfig.on('modelScale', () =&gt; this.applyTransform(), RuntimeLevelModel);
 
 PlayableConfig.declare('fadeAxis', 'int', 2, { group: 'Level', label: 'Trục fade', min: 0, max: 2, step: 1, reload: true });</code></pre></li>
+          <li><b>Báo editor để Export xoá tận gốc model cũ</b><span class="muted">Thiếu bước này thì file Export vẫn chứa model gốc (log: <code>+ model mới được THÊM (model gốc vẫn còn)</code>) → file nặng thêm cả MB. Copy <code>collectOldMeshes</code> + <code>reportReplaced</code> từ <code>RuntimeLevelModel.ts</code>; gom uuid mesh <b>trước</b> khi destroy model cũ, báo <b>sau</b> khi dựng model mới thành công:</span>
+<pre><code>// trong RuntimeLevelModel (static), lấy TRƯỚC khi huỷ oldRoot
+const oldMeshes = this.collectOldMeshes(oldRoot); // uuid mesh chỉ model cũ dùng (MeshRenderer + MeshCollider)
+// ... dựng model mới, oldRoot.destroy() ...
+if (this.modelReplaced) this.reportReplaced(oldMeshes);
+// = window.parent.postMessage({ type: 'level-model-replaced', key: 'levelModel', meshes }, '*')
+//   chỉ khi chạy trong Edit Preview (window.__PLAYABLE_LISTENER_REGISTERED__)</code></pre>
+<span class="muted">Khi Export, tool thay các mesh đó bằng mesh rỗng (cả trong <code>window.__res</code> lẫn <code>window.__zip</code>). Mesh dùng chung với node ngoài model cũ (hoặc prefab chưa instantiate) sẽ không bị xoá → đừng dùng chung mesh của model level cho prefab khác. Kiểm tra: build xong, thả model vào tool, log phải có <code>Game đã thay levelModel: N mesh…</code>.</span></li>
         </ol>
       </section>
 

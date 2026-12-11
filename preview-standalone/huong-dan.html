@@ -421,7 +421,8 @@
           <li>Bấm Export / Export All <b>ngay</b>. Mỗi lần game reload (đổi thông số có reload, bấm ↻), tool chờ game báo lại — đợi dòng trên hiện lại rồi mới Export.</li>
           <li>Log Export có <code>♻ xoá tận gốc model cũ: N mesh, giảm ~X KB</code> là được. Export All chỉ ghi chi tiết cho file đầu tiên, các file sau xử lý giống vậy.</li>
         </ol>
-        <p>Không bao giờ thấy dòng <code>Game đã thay levelModel</code> → build game chưa có bước báo editor (dev xem mục <i>Báo editor để Export xoá tận gốc model cũ</i>). Lúc đó model mới chỉ được <b>thêm</b> vào file; giảm số đỉnh model (Simplify) hoặc dùng <code>.glb</code> nhẹ hơn.</p></details>
+        <p>Không bao giờ thấy dòng <code>Game đã thay levelModel</code> → build game chưa có bước báo editor (dev xem mục <i>Báo editor để Export xoá tận gốc model cũ</i>). Lúc đó model mới chỉ được <b>thêm</b> vào file; giảm số đỉnh model (Simplify) hoặc dùng <code>.glb</code> nhẹ hơn.</p>
+        <p>Thấy dòng đó nhưng là <code>Game đã thay levelModel: <b>0</b> mesh…</code> → game có báo nhưng gửi danh sách rỗng: lỗi ở hàm <code>collectOldMeshes</code> trong code game, không phải lỗi tool. Gửi dev mục <i>Báo editor để Export xoá tận gốc model cũ</i> (có code mẫu đầy đủ + bảng nguyên nhân) hoặc file <code>assets/Playable/CLAUDE.md</code> mục 5.7.</p></details>
     </section>
   </div>
 
@@ -896,13 +897,53 @@ oldRoot.destroy();</code></pre>
 PlayableConfig.on('modelScale', () =&gt; this.applyTransform(), RuntimeLevelModel);
 
 PlayableConfig.declare('fadeAxis', 'int', 2, { group: 'Level', label: 'Trục fade', min: 0, max: 2, step: 1, reload: true });</code></pre></li>
-          <li><b>Báo editor để Export xoá tận gốc model cũ</b><span class="muted">Thiếu bước này thì file Export vẫn chứa model gốc (log: <code>+ model mới được THÊM (model gốc vẫn còn)</code>) → file nặng thêm cả MB. Copy <code>collectOldMeshes</code> + <code>reportReplaced</code> từ <code>RuntimeLevelModel.ts</code>; gom uuid mesh <b>trước</b> khi destroy model cũ, báo <b>sau</b> khi dựng model mới thành công:</span>
-<pre><code>// trong RuntimeLevelModel (static), lấy TRƯỚC khi huỷ oldRoot
-const oldMeshes = this.collectOldMeshes(oldRoot); // uuid mesh chỉ model cũ dùng (MeshRenderer + MeshCollider)
-// ... dựng model mới, oldRoot.destroy() ...
-if (this.modelReplaced) this.reportReplaced(oldMeshes);
-// = window.parent.postMessage({ type: 'level-model-replaced', key: 'levelModel', meshes }, '*')
-//   chỉ khi chạy trong Edit Preview (window.__PLAYABLE_LISTENER_REGISTERED__)</code></pre>
+          <li><b>Báo editor để Export xoá tận gốc model cũ</b><span class="muted">Thiếu bước này thì file Export vẫn chứa model gốc (log: <code>+ model mới được THÊM (model gốc vẫn còn)</code>) → file nặng thêm cả MB. Tool <b>không tự tìm</b> mesh cũ, chỉ xoá đúng các uuid game gửi lên. Copy nguyên 2 hàm sau; gom uuid mesh <b>trước</b> khi đụng vào model cũ, báo <b>sau</b> khi dựng model mới thành công:</span>
+<pre><code>import { Node, Mesh, MeshRenderer, MeshCollider } from 'cc';
+
+/** uuid mesh (MeshRenderer + MeshCollider) dưới oldRoot mà KHÔNG node nào ngoài oldRoot dùng.
+ *  Quét CẢ scene → oldRoot phải còn nằm trong scene lúc gọi. */
+private static collectOldMeshes(oldRoot: Node): string[] {
+    const inside = new Set&lt;string&gt;(), outside = new Set&lt;string&gt;();
+    const visit = (n: Node, under: boolean) =&gt; {
+        const u = under || n === oldRoot;
+        for (const c of n.components) {
+            const mesh: Mesh | null = c instanceof MeshRenderer ? c.mesh : c instanceof MeshCollider ? c.mesh : null;
+            if (mesh &amp;&amp; mesh.uuid) (u ? inside : outside).add(mesh.uuid);
+        }
+        for (const ch of n.children) visit(ch, u);
+    };
+    const scene = oldRoot.scene;
+    if (!scene) console.warn('[LevelModel] collectOldMeshes: oldRoot không nằm trong scene → 0 mesh');
+    else visit(scene, false);
+    return Array.from(inside).filter(x =&gt; !outside.has(x));
+}
+
+private static reportReplaced(meshes: string[]) {
+    const w = window as any;
+    if (!w.__PLAYABLE_LISTENER_REGISTERED__ || !w.parent || w.parent === w) return; // chỉ trong Edit Preview
+    try { w.parent.postMessage({ type: 'level-model-replaced', key: 'levelModel', meshes }, '*'); } catch (e) { }
+    console.log('[LevelModel]', `Báo editor ${meshes.length} mesh model cũ (xoá tận gốc khi Export)`);
+}
+
+// Thứ tự gọi:
+const oldMeshes = this.collectOldMeshes(oldRoot);   // 1. TRƯỚC khi dựng/gỡ/huỷ bất cứ gì
+try {
+    // 2. parse GLB, clone piece mẫu dựng model mới, lc.modelLevel = newRoot
+    // 3. oldRoot.active = false; oldRoot.destroy(); this.modelReplaced = true;
+    if (this.modelReplaced) this.reportReplaced(oldMeshes);   // 4. chỉ khi thành công
+} catch (e) {
+    this.modelReplaced = false; lc.modelLevel = oldRoot; oldRoot.active = true; // lỗi → giữ model gốc, không báo
+}</code></pre>
+<span class="muted">Tool log <code>Game đã thay levelModel: <b>0</b> mesh</code> → kiểm tra theo thứ tự:</span>
+<ul>
+  <li><code>oldRoot.scene</code> null lúc gọi (node chưa gắn / đã gỡ khỏi scene) → hàm âm thầm trả <code>[]</code>.</li>
+  <li>Gom <b>sau</b> khi đã gỡ / chuyển cha / huỷ node con, hoặc sau khi dựng model mới từ chúng → chuyển lên bước 1.</li>
+  <li>Truyền nhầm node (root model mới, node rỗng, node cha khác) → truyền node chứa mesh các piece gốc.</li>
+  <li>Mesh cũ còn được node ngoài oldRoot dùng (bản clone cho chế độ edit, bản sao piece tutorial, icon 3D UI) → bị lọc bỏ; tạo clone sau khi gom hoặc huỷ chúng trước.</li>
+  <li>Lấy uuid sai chỗ (<code>node.uuid</code>, uuid component, mesh tạo lúc chạy) hoặc model dùng <code>SkinnedMeshRenderer</code> → dùng <code>MeshRenderer.mesh.uuid</code> / <code>MeshCollider.mesh.uuid</code> (thêm SkinnedMeshRenderer nếu có).</li>
+  <li>Sai tên trường / kiểu: phải là <code>{ type: 'level-model-replaced', key: 'levelModel', meshes: string[] }</code>.</li>
+</ul>
+<span class="muted">Console của game (context iframe) phải có <code>Báo editor N mesh model cũ…</code> cùng số N.</span>
 <span class="muted">Khi Export, tool thay các mesh đó bằng mesh rỗng (cả trong <code>window.__res</code> lẫn <code>window.__zip</code>). Mesh dùng chung với node ngoài model cũ (hoặc prefab chưa instantiate) sẽ không bị xoá → đừng dùng chung mesh của model level cho prefab khác. Kiểm tra: build xong, thả model vào tool, log phải có <code>Game đã thay levelModel: N mesh…</code>.</span></li>
         </ol>
       </section>

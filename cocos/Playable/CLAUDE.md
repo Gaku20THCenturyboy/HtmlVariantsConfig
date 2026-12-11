@@ -157,15 +157,61 @@ Two options:
   Tool converts .fbx → GLB data URL. model/json always reload.
 - Build new pieces by cloning a fully set-up piece already in the scene (material, collider, rigidbody, scripts) and
   swapping its mesh (`parseGlb`, `dataUrlToBuffer`, `createPieceMesh`).
-- **Required for Export to strip the old model** (otherwise the old meshes stay → +MB):
-  collect old mesh uuids BEFORE destroying the old root, report AFTER the new model is built successfully:
+- **Required for Export to strip the old model** (otherwise the old meshes stay → +MB). The tool does NOT find the old
+  meshes itself: it only strips the uuids the game reports in `meshes`. Copy these two functions verbatim (the project
+  may not have ThreadJam; this is the full reference code):
   ```ts
-  const oldMeshes = this.collectOldMeshes(oldRoot);   // MeshRenderer/MeshCollider mesh uuids used ONLY under oldRoot
-  // … build new model, oldRoot.destroy() …
-  if (this.modelReplaced && window.__PLAYABLE_LISTENER_REGISTERED__ && window.parent !== window)
-      window.parent.postMessage({ type: 'level-model-replaced', key: 'levelModel', meshes: oldMeshes }, '*');
+  import { Node, Mesh, MeshRenderer, MeshCollider } from 'cc';
+
+  /** uuids of mesh assets (MeshRenderer + MeshCollider) under oldRoot that NO node outside oldRoot uses.
+   *  Scans the WHOLE scene, so oldRoot must still be attached to the scene when this runs. */
+  private static collectOldMeshes(oldRoot: Node): string[] {
+      const inside = new Set<string>(), outside = new Set<string>();
+      const visit = (n: Node, under: boolean) => {
+          const u = under || n === oldRoot;
+          for (const c of n.components) {
+              const mesh: Mesh | null = c instanceof MeshRenderer ? c.mesh : c instanceof MeshCollider ? c.mesh : null;
+              if (mesh && mesh.uuid) (u ? inside : outside).add(mesh.uuid);   // runtime meshes have no uuid → skipped
+          }
+          for (const ch of n.children) visit(ch, u);
+      };
+      const scene = oldRoot.scene;
+      if (!scene) console.warn('[LevelModel] collectOldMeshes: oldRoot not in scene → 0 mesh');
+      else visit(scene, false);
+      return Array.from(inside).filter(x => !outside.has(x));
+  }
+
+  /** Report to the Edit Preview tool (no-op outside it) which old meshes Export may strip. */
+  private static reportReplaced(meshes: string[]) {
+      const w = window as any;
+      if (!w.__PLAYABLE_LISTENER_REGISTERED__ || !w.parent || w.parent === w) return;
+      try { w.parent.postMessage({ type: 'level-model-replaced', key: 'levelModel', meshes }, '*'); } catch (e) { }
+      console.log('[LevelModel]', `Báo editor ${meshes.length} mesh model cũ (xoá tận gốc khi Export)`);
+  }
   ```
-  Tool log must show `Game đã thay levelModel: N mesh…`; Export then logs `♻ xoá tận gốc model cũ`.
+  Call order (exactly this; collect while the old model is still intact and in the scene):
+  ```ts
+  const oldMeshes = this.collectOldMeshes(oldRoot);    // 1. BEFORE anything is built/removed/destroyed
+  try {
+      // 2. parse GLB, build new root by cloning a template piece, assign lc.modelLevel = newRoot
+      // 3. oldRoot.active = false; oldRoot.destroy(); this.modelReplaced = true;
+      if (this.modelReplaced) this.reportReplaced(oldMeshes);   // 4. only after success
+  } catch (e) {
+      console.warn('[LevelModel] replace failed, keep original level:', e);
+      this.modelReplaced = false; lc.modelLevel = oldRoot; oldRoot.active = true;   // never report on failure
+  }
+  ```
+  Tool log must show `Game đã thay levelModel: N mesh…` with **N > 0**; Export then logs `♻ xoá tận gốc model cũ: N/M mesh`.
+  If the tool logs **`0 mesh`** (old model stays in the export), check in this order:
+  | Cause | Fix |
+  |---|---|
+  | `collectOldMeshes` ran when `oldRoot.scene` is null (not yet attached / already removed) → silently `[]` | call it when oldRoot is in the scene, before step 2 |
+  | collected AFTER children were removed / reparented / destroyed, or after building the new model from them | move the call to step 1 |
+  | wrong node passed (new root, an empty container, the Rotater parent's sibling…) | pass the node that holds the original piece meshes |
+  | the same meshes are also used outside oldRoot (clone for edit mode, tutorial copy, preview duplicate, UI 3D icon) → filtered out | don't share level meshes; build clones only after collecting, or destroy them first |
+  | uuid read from the wrong object (`node.uuid`, `renderer.uuid`, `mesh._uuid` of a runtime mesh) or only `SkinnedMeshRenderer` used | use `MeshRenderer.mesh.uuid` / `MeshCollider.mesh.uuid` (add `SkinnedMeshRenderer` if the model uses it) |
+  | message field/type wrong (`meshUuids`, `Mesh[]` objects, `type` typo) | `{ type: 'level-model-replaced', key: 'levelModel', meshes: string[] }` |
+  Verify in the game's console (iframe context): `Báo editor N mesh model cũ…` must show the same N.
   Do not share level-model meshes with prefabs (not scanned → not stripped, or broken if stripped).
 
 ## 6. preview.config.json (optional, give to tool users)

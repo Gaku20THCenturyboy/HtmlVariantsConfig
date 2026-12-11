@@ -154,6 +154,12 @@
   .copy-btn:hover { border-color:var(--accent); color:var(--accent); }
   .copy-btn.ok { background:var(--accent); border-color:var(--accent); color:#fff; opacity:1; }
   footer { color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:14px; }
+  .ver { margin:6px 0 0; font-size:13px; color:var(--muted); }
+  .ver b { color:var(--accent); }
+  .changelog { margin-top:4px; font-size:13px; }
+  .changelog summary { cursor:pointer; color:var(--accent); }
+  .changelog ul { margin:6px 0 0; padding-left:18px; color:var(--muted); }
+  .changelog li b { color:var(--text); }
 </style>
 </head>
 <body>
@@ -163,6 +169,18 @@
     <div>
       <h1>Hướng dẫn sử dụng Edit Preview</h1>
       <p>Tool chỉnh thông số playable (ảnh, âm thanh, chỉ số gameplay), xem trước ngay và xuất file cho mọi network. File tool: <code>index.html</code> trong cùng thư mục.</p>
+      <!-- Mỗi lần sửa repo: cập nhật dòng phiên bản + thêm 1 dòng đầu "Có gì mới" -->
+      <p class="ver" id="version">Phiên bản <b>1.3.3</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.3.1</b> · Unity <b>1.2.0</b></p>
+      <details class="changelog"><summary>Có gì mới</summary>
+        <ul>
+          <li><b>1.3.3</b> · 11/12/2026 — Hướng dẫn hiện số phiên bản + mục "Có gì mới" (cập nhật mỗi lần sửa).</li>
+          <li><b>1.3.2</b> · 11/12/2026 — Export xoá được model 3D cũ với build super-html dạng zip / <code>_min</code> (trước đây chỉ bản common không nén mới xoá được).</li>
+          <li><b>1.3.1</b> · 11/12/2026 — Hướng dẫn dev thay model: code đầy đủ <code>collectOldMeshes</code> / <code>reportReplaced</code> + cách xử lý khi log báo <code>0 mesh</code>.</li>
+          <li><b>1.3.0</b> · 10/12/2026 — Xoá tận gốc model cũ khi Export; thay ảnh / âm thanh với build super-html mới (<code>_min</code>); CLAUDE.md cho Claude Code.</li>
+          <li><b>1.3.0</b> · 04/12/2026 — <code>showIf</code>: ẩn/hiện ô theo công tắc (Cocos 1.3.0, Unity 1.2.0); Export đặt tên file.</li>
+          <li><b>1.2.0</b> · 02/12/2026 — Chia Cocos / Unity; thêm <code>enum</code>, <code>vec2</code> / <code>vec3</code>.</li>
+        </ul>
+      </details>
     </div>
   </header>
 
@@ -1289,7 +1307,7 @@ void Start() {
     </div>
   </div>
 
-  <footer>Edit Preview</footer>
+  <footer>Edit Preview · <a href="#version">phiên bản 1.3.3</a></footer>
 </div>
 
 <script>

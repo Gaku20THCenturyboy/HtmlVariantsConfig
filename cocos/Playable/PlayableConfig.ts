@@ -56,7 +56,7 @@ const w: any = (typeof window !== 'undefined') ? window : {};
 
 export class PlayableConfig {
     /** Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool). */
-    public static readonly VERSION = '1.3.1';
+    public static readonly VERSION = '1.3.2';
 
     private static _listeners: ListenerEntry[] = [];
     private static _installed = false;

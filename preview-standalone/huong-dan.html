@@ -170,9 +170,10 @@
       <h1>Hướng dẫn sử dụng Edit Preview</h1>
       <p>Tool chỉnh thông số playable (ảnh, âm thanh, chỉ số gameplay), xem trước ngay và xuất file cho mọi network. File tool: <code>index.html</code> trong cùng thư mục.</p>
       <!-- Mỗi lần sửa repo: cập nhật dòng phiên bản + thêm 1 dòng đầu "Có gì mới" -->
-      <p class="ver" id="version">Phiên bản <b>1.3.3</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.3.1</b> · Unity <b>1.2.0</b></p>
+      <p class="ver" id="version">Phiên bản <b>1.3.4</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.3.2</b> · Unity <b>1.2.0</b></p>
       <details class="changelog"><summary>Có gì mới</summary>
         <ul>
+          <li><b>1.3.4</b> · 11/12/2026 — Sửa log <code>Game đã thay levelModel: 0 mesh</code> với game build bằng <code>[...new Set()]</code> (Cocos dịch thành <code>[].concat(Set)</code>): tool tự trải ra, xoá đủ model cũ mà không cần build lại game. Hướng dẫn dev (Cocos 1.3.2): dùng <code>Array.from(new Set())</code>.</li>
           <li><b>1.3.3</b> · 11/12/2026 — Hướng dẫn hiện số phiên bản + mục "Có gì mới" (cập nhật mỗi lần sửa).</li>
           <li><b>1.3.2</b> · 11/12/2026 — Export xoá được model 3D cũ với build super-html dạng zip / <code>_min</code> (trước đây chỉ bản common không nén mới xoá được).</li>
           <li><b>1.3.1</b> · 11/12/2026 — Hướng dẫn dev thay model: code đầy đủ <code>collectOldMeshes</code> / <code>reportReplaced</code> + cách xử lý khi log báo <code>0 mesh</code>.</li>
@@ -449,7 +450,7 @@
 
     <!-- ================================ COCOS ================================ -->
     <div class="eng" id="eng-cocos">
-      <div class="platform"><span>🟦</span>Cocos Creator <small>TypeScript · PlayableConfig 1.3.1</small></div>
+      <div class="platform"><span>🟦</span>Cocos Creator <small>TypeScript · PlayableConfig 1.3.2</small></div>
       <div class="toc">
         <a href="#d-cocos-setup">Cài đặt</a><a href="#d-cocos-rule">Quy tắc chung</a>
         <a href="#d-cocos-int">int</a><a href="#d-cocos-float">float</a><a href="#d-cocos-bool">bool</a><a href="#d-cocos-string">string</a>
@@ -960,6 +961,7 @@ try {
   <li>Mesh cũ còn được node ngoài oldRoot dùng (bản clone cho chế độ edit, bản sao piece tutorial, icon 3D UI) → bị lọc bỏ; tạo clone sau khi gom hoặc huỷ chúng trước.</li>
   <li>Lấy uuid sai chỗ (<code>node.uuid</code>, uuid component, mesh tạo lúc chạy) hoặc model dùng <code>SkinnedMeshRenderer</code> → dùng <code>MeshRenderer.mesh.uuid</code> / <code>MeshCollider.mesh.uuid</code> (thêm SkinnedMeshRenderer nếu có).</li>
   <li>Sai tên trường / kiểu: phải là <code>{ type: 'level-model-replaced', key: 'levelModel', meshes: string[] }</code>.</li>
+  <li><b>Dùng <code>[...new Set(x)]</code></b> để lọc trùng: Cocos build dịch thành <code>[].concat(new Set(x))</code> → gửi <code>[Set]</code> chứ không phải danh sách uuid. Luôn dùng <code>Array.from(new Set(x))</code>, không spread Set/Map trong code game. (Tool từ 1.3.4 tự xử lý trường hợp này.)</li>
 </ul>
 <span class="muted">Console của game (context iframe) phải có <code>Báo editor N mesh model cũ…</code> cùng số N.</span>
 <span class="muted">Khi Export, tool thay các mesh đó bằng mesh rỗng (cả trong <code>window.__res</code> lẫn <code>window.__zip</code>). Mesh dùng chung với node ngoài model cũ (hoặc prefab chưa instantiate) sẽ không bị xoá → đừng dùng chung mesh của model level cho prefab khác. Kiểm tra: build xong, thả model vào tool, log phải có <code>Game đã thay levelModel: N mesh…</code>.</span></li>
@@ -1307,7 +1309,7 @@ void Start() {
     </div>
   </div>
 
-  <footer>Edit Preview · <a href="#version">phiên bản 1.3.3</a></footer>
+  <footer>Edit Preview · <a href="#version">phiên bản 1.3.4</a></footer>
 </div>
 
 <script>

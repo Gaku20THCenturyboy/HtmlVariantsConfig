@@ -211,6 +211,7 @@ Two options:
   | the same meshes are also used outside oldRoot (clone for edit mode, tutorial copy, preview duplicate, UI 3D icon) → filtered out | don't share level meshes; build clones only after collecting, or destroy them first |
   | uuid read from the wrong object (`node.uuid`, `renderer.uuid`, `mesh._uuid` of a runtime mesh) or only `SkinnedMeshRenderer` used | use `MeshRenderer.mesh.uuid` / `MeshCollider.mesh.uuid` (add `SkinnedMeshRenderer` if the model uses it) |
   | message field/type wrong (`meshUuids`, `Mesh[]` objects, `type` typo) | `{ type: 'level-model-replaced', key: 'levelModel', meshes: string[] }` |
+  | **`[...new Set(x)]`** used to dedupe: Cocos builds transpile spread loosely to `[].concat(new Set(x))` → sends `[Set]`, not uuids (works in editor preview, breaks in build) | always `Array.from(new Set(x))`; never spread a Set/Map/iterator in game code (tool ≥ 1.3.4 flattens it, older tools show `0 mesh`) |
   Verify in the game's console (iframe context): `Báo editor N mesh model cũ…` must show the same N.
   Do not share level-model meshes with prefabs (not scanned → not stripped, or broken if stripped).
 

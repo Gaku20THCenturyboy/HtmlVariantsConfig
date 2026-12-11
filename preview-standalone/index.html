@@ -189,7 +189,7 @@ const DEFAULT_CONFIG = {
 };
 const CONFIG_STORE = 'edit-preview-standalone-config';
 // Phiên bản tool (= package.json version, hiện cạnh tiêu đề). Tăng mỗi lần sửa repo.
-const TOOL_VERSION = '1.4.3';
+const TOOL_VERSION = '1.4.4';
 // Phiên bản PlayableConfig mới nhất theo engine (khớp VERSION trong cocos/ + unity/). Game báo bản cũ hơn → log nhắc cập nhật.
 const PLAYABLE_LIB_VERSION = { cocos: '1.4.0', unity: '1.2.0' };
 const PLAYABLE_SETUP_CMD = 'npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig';
@@ -434,11 +434,37 @@ function patchSplashLogo(text, dataUrl) {
   return { text: text.slice(0, a) + m[1] + 'custom' + m[2] + dataUrl + text.slice(b), ok: true };
 }
 
-function patchHtml(text, vals, where = '') {
+// Bản super-html nén (_min, applovin, unity…): settings nằm trong entry "__res" của window.__zip (zip base64),
+// không có trong HTML ngoài → mở zip, thay logo trong __res, nén lại. Cache theo (zip gốc, logo) vì preview reload nhiều lần.
+let splashZipCache = null; // { sig, b64 } | null
+async function patchSplashZip(text, dataUrl) {
+  const zm = /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
+  if (!zm) return { text, ok: false, found: false };
+  const b64 = zm[2];
+  const sig = b64.length + '|' + b64.slice(0, 64) + b64.slice(-64) + '|' + dataUrl.length + dataUrl.slice(-64);
+  let out = splashZipCache && splashZipCache.sig === sig ? splashZipCache : null;
+  if (!out) {
+    const zin = await (await loadJSZip()).loadAsync(b64, { base64: true });
+    const f = zin.files.__res;
+    const res = f ? await f.async('string') : '';
+    if (!res.includes('splashScreen')) return { text, ok: false, found: false };
+    const r = patchSplashLogo(res, dataUrl);
+    if (!r.ok) return { text, ok: false, found: true };
+    zin.file('__res', r.text);
+    out = splashZipCache = { sig, b64: await zin.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 6 } }) };
+  }
+  return { text: text.slice(0, zm.index) + zm[1] + out.b64 + zm[3] + text.slice(zm.index + zm[0].length), ok: true, found: true };
+}
+
+async function patchHtml(text, vals, where = '') {
   if (vals.SplashLogo) {
-    const r = patchSplashLogo(text, vals.SplashLogo);
+    let r = patchSplashLogo(text, vals.SplashLogo), found = text.includes('splashScreen');
+    if (!r.ok && text.includes('window.__zip')) {
+      try { const z = await patchSplashZip(text, vals.SplashLogo); r = z; found = found || z.found; }
+      catch (e) { log(`⚠ ${where} không mở được window.__zip để thay splash logo: ${e.message}`); }
+    }
     if (r.ok) text = r.text;
-    else if (text.includes('splashScreen')) log(`⚠ ${where} không tìm thấy splash logo custom để thay (Project Settings > Splash Screen phải dùng logo custom)`);
+    else if (found) log(`⚠ ${where} không tìm thấy splash logo custom để thay (Project Settings > Splash Screen phải dùng logo custom)`);
   }
   return patchLunaHtml(text, vals, where);
 }
@@ -1144,7 +1170,7 @@ async function patchAssets(text, vals, where = '', verbose = false, images = tru
 // Dựng HTML hoàn chỉnh. replace = thay ảnh gốc theo replaceUuid (âm thanh luôn thay); key đã thay (ở file này hoặc
 // doneElsewhere, vd res.js trong zip) không bake vào script nữa. Ảnh không thay được → thêm như cũ (ảnh gốc vẫn còn).
 async function buildHtml(html, vals, preview, replace, where = '', verbose = false, doneElsewhere = null) {
-  html = patchHtml(html, vals, where);
+  html = await patchHtml(html, vals, where);
   const done = new Set(doneElsewhere || []);
   const r = await patchAssets(html, vals, where, verbose, replace);
   html = r.text; r.done.forEach(k => done.add(k));
@@ -2407,7 +2433,7 @@ async function exportAll() {
             let t = await zin.file(n).async('string');
             if (!t.includes('splashScreen') && !t.includes('/native/') && !t.includes('window.__zip') && !hasLunaAssets(t)) continue;
             const where = `${outPath}:${n}`;
-            t = patchHtml(t, baked, where);
+            t = await patchHtml(t, baked, where);
             const r = await patchAssets(t, baked, where, verbose); r.done.forEach(k => doneJs.add(k));
             t = r.text;
             if (t.includes('window.__res') || t.includes('window.__zip')) t = (await lmStripMeshes(t, baked, where, verbose)).text;

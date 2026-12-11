@@ -1285,21 +1285,34 @@ async function lmStripMeshes(text, vals, where = '', verbose = false) {
       log(`+ ${where} model mới được THÊM (model gốc vẫn còn): preview chưa báo thay model thành công — Load/Reload preview với model này rồi Export lại`);
     return none;
   }
+  // Dữ liệu có thể ở 3 chỗ: window.__res (bản thường), entry "__res" trong window.__zip (bản _min/zip: không có
+  // window.__res trong HTML — super-html gộp vào lúc chạy), và từng file trong zip.
   const rm = /window\.__res\s*=\s*\{/.exec(text);
-  if (!rm) return none;
-  const rs = rm.index + rm[0].length - 1, re = lmJsonEnd(text, rs);
-  if (re < 0) { log(`⚠ ${where} không đọc được window.__res → giữ model gốc`); return none; }
-  let res;
-  try { res = JSON.parse(text.slice(rs, re)); } catch (e) { log(`⚠ ${where} window.__res lỗi JSON → giữ model gốc`); return none; }
+  let res = null, rs = -1, re = -1;
+  if (rm) {
+    rs = rm.index + rm[0].length - 1; re = lmJsonEnd(text, rs);
+    if (re < 0) { log(`⚠ ${where} không đọc được window.__res → giữ model gốc`); return none; }
+    try { res = JSON.parse(text.slice(rs, re)); } catch (e) { log(`⚠ ${where} window.__res lỗi JSON → giữ model gốc`); return none; }
+  }
   const zm = /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
-  let zip = null;
-  if (zm) zip = await (await loadJSZip()).loadAsync(zm[2], { base64: true });
+  let zip = null, zres = null;
+  if (zm) {
+    zip = await (await loadJSZip()).loadAsync(zm[2], { base64: true });
+    if (zip.files.__res) try { zres = JSON.parse(await zip.files.__res.async('string')); } catch (e) { log(`⚠ ${where} __res trong zip lỗi JSON → bỏ qua phần đó`); }
+  }
+  if (!res && !zip) {
+    if (verbose) log(`⚠ ${where} không thấy window.__res / window.__zip → giữ model gốc`);
+    return none;
+  }
   const sidx = await superIdxOf(text);
 
-  const keys = [...Object.keys(res), ...(zip ? Object.keys(zip.files).filter(n => !zip.files[n].dir) : [])];
-  const getText = async k => (k in res ? res[k] : zip && zip.files[k] ? await zip.files[k].async('string') : null);
-  let zipDirty = false;
-  const setVal = (k, v) => { if (k in res) res[k] = v; else { zip.file(k, v); zipDirty = true; } };
+  const maps = [res, zres].filter(Boolean);                 // map path -> text json / data URI
+  const mapOf = k => maps.find(m => k in m) || null;
+  const keys = [...maps.flatMap(m => Object.keys(m)), ...(zip ? Object.keys(zip.files).filter(n => !zip.files[n].dir && n !== '__res') : [])];
+  const getText = async k => { const m = mapOf(k); return m ? m[k] : zip && zip.files[k] ? await zip.files[k].async('string') : null; };
+  let zipDirty = false, resDirty = false, zresDirty = false;
+  const touch = m => { if (m === res) resDirty = true; else zresDirty = true; };
+  const setVal = (k, v) => { const m = mapOf(k); if (m) { m[k] = v; touch(m); } else { zip.file(k, v); zipDirty = true; } };
 
   // uuid -> { prefix 'assets/<bundle>/', cfg, idx }
   const byUuid = {};
@@ -1333,12 +1346,14 @@ async function lmStripMeshes(text, vals, where = '', verbose = false) {
     const before = JSON.stringify(st);
     const bin = lmTinyMesh(st);
     if (!bin) { miss.push(uuid + ' (morph/skin)'); continue; }
-    // Ghi file native: trong __res là data URI, trong zip là bytes
-    if (nkey in res) {
-      const orig = superStrip(res[nkey], sidx), comma = orig.indexOf(',');
+    // Ghi file native: trong __res (HTML hoặc entry __res của zip) là data URI, file riêng trong zip là chuỗi data URL / bytes
+    const nmap = mapOf(nkey);
+    if (nmap) {
+      const orig = superStrip(nmap[nkey], sidx), comma = orig.indexOf(',');
       saved += orig.length;
-      res[nkey] = superPad((comma > 0 ? orig.slice(0, comma + 1) : 'data:application/octet-stream;base64,') + lmBytesToB64(bin), sidx);
-      saved -= res[nkey].length;
+      nmap[nkey] = superPad((comma > 0 ? orig.slice(0, comma + 1) : 'data:application/octet-stream;base64,') + lmBytesToB64(bin), sidx);
+      saved -= nmap[nkey].length;
+      touch(nmap);
     } else {
       // super-html lưu native trong zip dạng chuỗi data URL → giữ đúng dạng (byte thô làm atob của game lỗi)
       const ob = await zip.files[nkey].async('uint8array');
@@ -1362,7 +1377,8 @@ async function lmStripMeshes(text, vals, where = '', verbose = false) {
     return none;
   }
   for (const [k, obj] of imports) setVal(k, JSON.stringify(obj));
-  text = text.slice(0, rs) + JSON.stringify(res) + text.slice(re);
+  if (zresDirty) { zip.file('__res', JSON.stringify(zres)); zipDirty = true; }
+  if (res && resDirty) text = text.slice(0, rs) + JSON.stringify(res) + text.slice(re);   // trước __zip: offset rs/re còn đúng
   if (zip && zipDirty) {
     const z2 = /(window\.__zip\s*=\s*")([A-Za-z0-9+/=]+)(")/.exec(text);
     const b64 = await zip.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 9 } });
@@ -2186,7 +2202,7 @@ async function exportAll() {
             t = patchHtml(t, baked, where);
             const r = await patchAssets(t, baked, where, verbose); r.done.forEach(k => doneJs.add(k));
             t = r.text;
-            if (t.includes('window.__res')) t = (await lmStripMeshes(t, baked, where, verbose)).text;
+            if (t.includes('window.__res') || t.includes('window.__zip')) t = (await lmStripMeshes(t, baked, where, verbose)).text;
             zin.file(n, t);
           }
           for (const n of htmls) zin.file(n, await inject(await zin.file(n).async('string'), outPath, doneJs));

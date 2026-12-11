@@ -14,6 +14,7 @@
   button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; color:var(--text); }
   button:hover { border-color:#cfcbe0; }
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #apply.pending { background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 0 0 3px var(--accent-soft); }
   button.icon { padding:6px 9px; }
   /* a link that looks like the toolbar buttons */
   a.btn-link { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--text); text-decoration:none; white-space:nowrap; }
@@ -116,7 +117,7 @@
   <input type="file" id="dirInput" webkitdirectory multiple hidden>
   <button id="undo" class="icon" title="Undo">↶</button>
   <button id="redo" class="icon" title="Redo">↷</button>
-  <button id="reset">⟲ Reset</button>
+  <button id="apply" title="Nạp lại game với các thay đổi đang chờ (file, JSON, model, thông số cần reload). Muốn bỏ hết thay đổi: F5 trang.">↻ Load lại</button>
   <button id="export" class="primary">Export HTML</button>
   <button id="exportAll" class="primary" title="Chèn thông số vào mọi network trong thư mục super-html (HTML + zip) và tải về 1 file zip">Export All</button>
 </header>
@@ -139,7 +140,6 @@
       <span class="spacer"></span>
       <label><input type="checkbox" id="live" checked> Live update</label>
       <button id="rotate" class="icon" title="Xoay">⟳</button>
-      <button id="reload" class="icon" title="Reload">↻</button>
     </div>
     <div id="device"><div id="frameWrap"><iframe id="game" sandbox="allow-scripts allow-same-origin" allow="autoplay; fullscreen"></iframe></div></div>
     <div id="log"></div>
@@ -2198,15 +2198,21 @@ function renderJsonField(p) {
   return el;
 }
 
-// Reload gộp: kéo slider liên tục chỉ reload 1 lần sau khi dừng tay
-let reloadTimer = null;
-function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(reload, 400); }
+// Thay đổi cần reload game (file, JSON, model, key reload:true, hoặc Live update tắt) KHÔNG tự reload:
+// chờ người dùng bấm "↻ Load lại" (nút sáng lên khi có thay đổi chờ). Thông số gửi live vẫn đổi ngay.
+let pendingReload = false;
+function markPending() {
+  if (!rawHtml) return;
+  if (!pendingReload) log('Có thay đổi chờ áp dụng → bấm "↻ Load lại" để nạp lại game');
+  pendingReload = true;
+  $('#apply').classList.add('pending');
+}
 
 function setValue(key, v, recordUndo) {
   if (values[key] === v) return;
   if (recordUndo) { undoStack.push({ ...values }); redoStack.length = 0; }
   values[key] = v;
-  if ($('#live').checked && !needsReload(PARAM[key])) sendParam(key, v); else scheduleReload();
+  if ($('#live').checked && !needsReload(PARAM[key])) sendParam(key, v); else markPending();
   // Công tắc showIf đổi → vẽ lại để hiện/ẩn ô phụ thuộc (sau handler hiện tại)
   if (hasDependents(key)) setTimeout(() => { renderGroups(); renderFields(); });
 }
@@ -2217,7 +2223,7 @@ function applyAll(newValues) {
   values = newValues;
   renderGroups(); renderFields();
   const needReload = changedKeys.some(k => needsReload(PARAM[k]));
-  if ($('#live').checked && !needReload) changedKeys.forEach(k => sendParam(k, values[k])); else reload();
+  if ($('#live').checked && !needReload) changedKeys.forEach(k => sendParam(k, values[k])); else if (changedKeys.length) markPending();
 }
 
 function sendParam(key, v) {
@@ -2241,6 +2247,7 @@ async function loadVariant(i) {
 let reloadSeq = 0;
 async function reload() {
   if (!rawHtml) return;
+  pendingReload = false; $('#apply').classList.remove('pending');
   const seq = ++reloadSeq;
   // Live update TẮT → preview y như file Export (thay ảnh gốc). BẬT → ảnh gửi runtime để đổi tức thì.
   const html = await buildHtml(rawHtml, values, true, !$('#live').checked, 'preview');
@@ -2419,12 +2426,13 @@ function checkLibVersion(d) {
   log(`⚠ PlayableConfig${d.lib ? ' ' + d.lib : ''} ${v || '(bản cũ, chưa có số phiên bản)'} đã cũ — mới nhất ${latest}. Dev cập nhật: ${PLAYABLE_SETUP_CMD}`);
 }
 
-$('#reload').onclick = reload;
+$('#apply').onclick = reload;
 // Đổi chế độ → reload để ảnh chuyển giữa thay thế (tắt) và gửi runtime (bật)
-$('#live').addEventListener('change', reload);
-$('#export').onclick = exportHtml;
-$('#exportAll').onclick = exportAll;
-$('#reset').onclick = () => { undoStack.push({ ...values }); redoStack.length = 0; applyAll({ ...defaults }); };
+$('#live').addEventListener('change', markPending);
+// Export vẫn dùng mọi giá trị đang chọn; chỉ nhắc khi preview chưa nạp (model mới chưa được game xác nhận → chưa xoá được model cũ)
+const warnPending = () => { if (pendingReload) log('⚠ Có thay đổi chưa "↻ Load lại": file Export vẫn chứa chúng nhưng preview chưa kiểm tra (model mới chưa nạp thì model gốc chưa bị xoá) → nên Load lại, chờ game chạy rồi mới Export'); };
+$('#export').onclick = () => { warnPending(); exportHtml(); };
+$('#exportAll').onclick = () => { warnPending(); exportAll(); };
 $('#undo').onclick = () => { if (!undoStack.length) return; redoStack.push({ ...values }); applyAll(undoStack.pop()); };
 $('#redo').onclick = () => { if (!redoStack.length) return; undoStack.push({ ...values }); applyAll(redoStack.pop()); };
 $('#rotate').onclick = () => $('#frameWrap').classList.toggle('landscape');

@@ -170,9 +170,10 @@
       <h1>Hướng dẫn sử dụng Edit Preview</h1>
       <p>Tool chỉnh thông số playable (ảnh, âm thanh, chỉ số gameplay), xem trước ngay và xuất file cho mọi network. File tool: <code>index.html</code> trong cùng thư mục.</p>
       <!-- Mỗi lần sửa repo: cập nhật dòng phiên bản + thêm 1 dòng đầu "Có gì mới" -->
-      <p class="ver" id="version">Phiên bản <b>1.4.0</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.4.0</b> · Unity <b>1.2.0</b></p>
+      <p class="ver" id="version">Phiên bản <b>1.4.1</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.4.0</b> · Unity <b>1.2.0</b></p>
       <details class="changelog"><summary>Có gì mới</summary>
         <ul>
+          <li><b>1.4.1</b> · 11/12/2026 — Nút <b>⟲ Reset</b> đổi thành <b>↻ Load lại</b> (góc trên phải), bỏ nút ↻ cạnh nút xoay. Thả file / đổi thông số cần chạy lại game thì game không tự chạy lại nữa: nút Load lại sáng lên, thả xong hết rồi bấm 1 lần. Thông số Live vẫn đổi ngay. Bỏ hết thay đổi: F5 trang.</li>
           <li><b>1.4.0</b> · 11/12/2026 — Thay model không còn làm file export to lên: game khai báo <code>modelFormat: 'cocos'</code> thì tool nén model mới y như Cocos nén FBX (half-float + meshopt + zlib, nhẹ 3–4 lần GLB thường; tractor 77 piece: ~1137 KB → ~332 KB). Nhận cả <code>.glb</code>. File mẫu chép nguyên cho dev: <code>assets/Playable/LEVEL_MODEL.md</code> (Cocos 1.4.0).</li>
           <li><b>1.3.4</b> · 11/12/2026 — Sửa log <code>Game đã thay levelModel: 0 mesh</code> với game build bằng <code>[...new Set()]</code> (Cocos dịch thành <code>[].concat(Set)</code>): tool tự trải ra, xoá đủ model cũ mà không cần build lại game. Hướng dẫn dev (Cocos 1.3.2): dùng <code>Array.from(new Set())</code>.</li>
           <li><b>1.3.3</b> · 11/12/2026 — Hướng dẫn hiện số phiên bản + mục "Có gì mới" (cập nhật mỗi lần sửa).</li>
@@ -249,7 +250,7 @@
         <div class="bar">
           <span class="t">Customize: Playable</span>
           <span class="pin">A</span><span class="btn">📂 Mở file</span><span class="btn">📁 Mở thư mục</span><span class="btn">applovin ▾</span>
-          <span class="pin">B</span><span class="btn">↶</span><span class="btn">↷</span><span class="btn">⟲ Reset</span>
+          <span class="pin">B</span><span class="btn">↶</span><span class="btn">↷</span><span class="btn">↻ Load lại</span>
           <span class="pin">C</span><span class="btn p">Export HTML</span><span class="btn p">Export All</span>
         </div>
         <div class="body">
@@ -261,18 +262,18 @@
             <div class="fld">Wave 1 HP <span class="badge chg">● đã chỉnh</span><i></i></div>
             <div class="fld">CTA Icon<i style="height:22px"></i></div>
           </div>
-          <div class="col"><span class="pin">F</span><b>▭ Live Preview</b> <span class="muted">☑ Live · ⟳ · ↻</span>
+          <div class="col"><span class="pin">F</span><b>▭ Live Preview</b> <span class="muted">☑ Live · ⟳</span>
             <div style="padding-top:8px"><div class="phone"><div></div></div></div>
           </div>
         </div>
         <div class="log"><span class="pin">G</span>→ shootDmg = 3 · ♻ thay ảnh gốc CTAIcon · CTA clicked → https://…</div>
         <ul class="legend">
           <li><span class="pin">A</span><span><b>Mở build</b> — mở file / thư mục; ô chọn network hiện ra khi mở cả thư mục super-html.</span></li>
-          <li><span class="pin">B</span><span><b>Hoàn tác / Làm lại / Reset</b> — Reset đưa mọi thông số về giá trị gốc (vẫn Undo lại được).</span></li>
+          <li><span class="pin">B</span><span><b>Hoàn tác / Làm lại / Load lại</b> — Kéo file (ảnh, âm thanh, JSON, model…) hay đổi thông số cần chạy lại game thì game <b>chưa đổi ngay</b>: nút <b>↻ Load lại</b> sáng lên, thả hết các file cần thay rồi bấm 1 lần để nạp lại game. Bấm lúc nào cũng được để chạy lại game từ đầu. Muốn bỏ hết thay đổi: <b>F5</b> trang.</span></li>
           <li><span class="pin">C</span><span><b>Xuất file</b> — tải file đã chỉnh về máy.</span></li>
           <li><span class="pin">D</span><span><b>Nhóm thông số</b> — số bên phải là số ô trong nhóm.</span></li>
           <li><span class="pin">E</span><span><b>Ô chỉnh</b> — thanh kéo, checkbox, dropdown, màu, ô ảnh / âm thanh / spine.</span></li>
-          <li><span class="pin">F</span><span><b>Xem trước</b> — Live update, ⟳ xoay ngang/dọc, ↻ chạy lại game từ đầu.</span></li>
+          <li><span class="pin">F</span><span><b>Xem trước</b> — Live update, ⟳ xoay ngang/dọc.</span></li>
           <li><span class="pin">G</span><span><b>Log</b> — tool báo đang làm gì, lỗi gì. Xem <a href="#u-log">cách đọc log</a>.</span></li>
         </ul>
       </div>
@@ -303,8 +304,8 @@
         <tr><td>🎨 Màu / chữ</td><td>Chọn màu hoặc gõ chữ.</td></tr>
         <tr><td>🖼 Ảnh</td><td>Kéo ảnh vào ô hoặc bấm <u>browse</u>. Có giới hạn dung lượng (ghi trong ô). Bấm <b>✕</b> để về ảnh gốc.</td></tr>
         <tr><td>🔊 Âm thanh</td><td>Kéo file vào ô. <b>Nên dùng MP3</b> và cùng định dạng với âm thanh gốc. <b>✕</b> để về gốc.</td></tr>
-        <tr><td>🧊 Model 3D</td><td>Kéo file <code>.fbx</code> hoặc <code>.glb</code> vào ô. <code>.fbx</code> được tool tự chuyển sang GLB (<b>cần internet</b>) và nén mesh giống thiết lập FBX của Cocos: <b>Simplify</b> (ô tỉ lệ dưới ô thả, mặc định <code>0.7</code> = giữ 70% tam giác, khoá biên) + <b>Optimize</b> (vertex cache/fetch). Đổi tỉ lệ thì tool tự convert lại; <code>1</code> = không giảm. File <code>.glb</code> giữ nguyên, không nén. Đổi là game chạy lại. Log ghi số mesh và tên mesh; tên phải khớp với file JSON level (khác tên nhưng cùng số lượng thì game tự ghép theo thứ tự). <b>Phụ kiện</b> (mesh nằm bên trong 1 piece, vd <code>CubeDeco</code>, <code>pearl_(32)</code>) được giữ nguyên tên và vị trí, tên phải khớp <code>accessories[].nameAccessory</code> trong <code>J_piece_list.json</code>; mesh tên <code>*_Clone*</code> bị bỏ (game tự sinh). Dữ liệu sai → game giữ level gốc. Chỉnh <b>Scale / Lệch vị trí / Góc xoay / Zoom</b> trong cùng nhóm cho vừa khung.</td></tr>
-        <tr><td>📄 JSON level</td><td>Kéo file <code>.json</code> (vd <code>J_piece_list.json</code>, <code>J_colors_finish.json</code>) vào đúng ô. Đổi là game chạy lại. Có thể thay riêng JSON, riêng model, hoặc cả hai.</td></tr>
+        <tr><td>🧊 Model 3D</td><td>Kéo file <code>.fbx</code> hoặc <code>.glb</code> vào ô. <code>.fbx</code> được tool tự chuyển sang GLB (<b>cần internet</b>) và nén mesh giống thiết lập FBX của Cocos: <b>Simplify</b> (ô tỉ lệ dưới ô thả, mặc định <code>0.7</code> = giữ 70% tam giác, khoá biên) + <b>Optimize</b> (vertex cache/fetch). Đổi tỉ lệ thì tool tự convert lại; <code>1</code> = không giảm. File <code>.glb</code> giữ nguyên, không nén. Đổi xong bấm <b>↻ Load lại</b>. Log ghi số mesh và tên mesh; tên phải khớp với file JSON level (khác tên nhưng cùng số lượng thì game tự ghép theo thứ tự). <b>Phụ kiện</b> (mesh nằm bên trong 1 piece, vd <code>CubeDeco</code>, <code>pearl_(32)</code>) được giữ nguyên tên và vị trí, tên phải khớp <code>accessories[].nameAccessory</code> trong <code>J_piece_list.json</code>; mesh tên <code>*_Clone*</code> bị bỏ (game tự sinh). Dữ liệu sai → game giữ level gốc. Chỉnh <b>Scale / Lệch vị trí / Góc xoay / Zoom</b> trong cùng nhóm cho vừa khung.</td></tr>
+        <tr><td>📄 JSON level</td><td>Kéo file <code>.json</code> (vd <code>J_piece_list.json</code>, <code>J_colors_finish.json</code>) vào đúng ô. Đổi xong bấm <b>↻ Load lại</b>. Có thể thay riêng JSON, riêng model, hoặc cả hai.</td></tr>
         <tr><td>💃 Spine</td><td>Chọn <b>cùng lúc</b> 3 loại file: <code>.json</code> + <code>.atlas</code> (hoặc <code>.atlas.txt</code>) + ảnh <code>.png</code>. Chỉ nhận Spine dạng JSON, không nhận <code>.skel</code>. Dòng chữ nhỏ dưới ô ghi <b>♻ thay spine gốc</b> = spine mới thay hẳn spine cũ (file không nặng thêm); ghi <b>+ thêm vào</b> = spine mới được thêm vào file (nặng hơn), chỉ chạy nếu dev đã viết code nạp spine. Chỉ có ở build Cocos.</td></tr>
       </table></div>
       <h3>Nhãn trên ô</h3>
@@ -319,12 +320,12 @@
       <h2><span class="n">4</span>Xem trước</h2>
       <div class="grid2">
         <div class="card"><h3 style="margin-top:0">☑ Live update BẬT</h3><p>Đổi là thấy ngay, game không chạy lại. Hợp để thử nhanh chỉ số.</p></div>
-        <div class="card"><h3 style="margin-top:0">☐ Live update TẮT</h3><p>Mỗi lần đổi game chạy lại từ đầu, <b>giống hệt file Export</b>. Dùng để kiểm tra lần cuối trước khi gửi.</p></div>
+        <div class="card"><h3 style="margin-top:0">☐ Live update TẮT</h3><p>Đổi xong bấm <b>↻ Load lại</b>, game chạy lại từ đầu <b>giống hệt file Export</b>. Dùng để kiểm tra lần cuối trước khi gửi.</p></div>
       </div>
       <ul>
-        <li>Ảnh preloader, âm thanh và ảnh của build Unity luôn làm game chạy lại khi đổi — bình thường.</li>
+        <li>Ảnh preloader, âm thanh, ảnh của build Unity, JSON, model luôn cần chạy lại game: thả vào xong nút <b>↻ Load lại</b> sáng lên, bấm để xem. Export lúc nút còn sáng vẫn chứa thay đổi, nhưng nên Load lại để kiểm tra (model mới phải nạp thì model gốc mới bị xoá).</li>
         <li>Bấm nút tải game / CTA trong lúc xem trước sẽ <b>không mở store</b>, chỉ ghi <code>CTA clicked → link</code> vào log để bạn kiểm tra link. File Export thì CTA hoạt động bình thường.</li>
-        <li><b>⟳</b> xoay ngang để test landscape, <b>↻</b> chạy lại game từ đầu.</li>
+        <li><b>⟳</b> xoay ngang để test landscape. Chạy lại game từ đầu: nút <b>↻ Load lại</b> góc trên bên phải.</li>
       </ul>
     </section>
 
@@ -353,7 +354,7 @@
         <div class="card role-card" data-role="ua">
           <h3>📈 UA / Marketing <span class="tag">làm variant</span></h3>
           <ul>
-            <li>Làm nhiều variant từ 1 build: chỉnh → <b>Export All</b> → đặt tên zip theo variant → <b>Reset</b> → làm variant tiếp.</li>
+            <li>Làm nhiều variant từ 1 build: chỉnh → <b>Export All</b> → đặt tên zip theo variant → <b>F5</b> trang, mở lại build → làm variant tiếp.</li>
             <li>Kiểm tra link store: bấm CTA trong preview, đọc dòng <code>CTA clicked → …</code> trong log.</li>
             <li>Đọc dòng <code>✓ network/file … MB</code> sau Export All để biết bản nào vượt giới hạn dung lượng của network.</li>
             <li>Muốn tên file export cố định (vd mã campaign) → nhờ dev thêm <code>exportName</code> vào config.</li>
@@ -415,7 +416,7 @@
       <details><summary>Cột thông số trống / thiếu ô</summary>
         <p>Đợi game tải xong vài giây. Một số ô chỉ hiện khi tới màn đó (vd ảnh màn CTA). Vẫn thiếu → build cũ chưa có ô đó, nhờ dev build lại hoặc gửi <code>preview.config.json</code>.</p></details>
       <details><summary>Game đứng ở màn tải (preloader)</summary>
-        <p>Bấm ↻. Nếu vẫn kẹt: bỏ ô vừa chỉnh (✕) để biết ô nào gây lỗi, rồi báo dev kèm log.</p></details>
+        <p>Bấm <b>↻ Load lại</b>. Nếu vẫn kẹt: bỏ ô vừa chỉnh (✕) để biết ô nào gây lỗi, rồi báo dev kèm log.</p></details>
       <details><summary>"Ảnh quá lớn" / "Âm thanh quá lớn"</summary>
         <p>Nén file (vd TinyPNG cho ảnh, giảm bitrate MP3) rồi thử lại. Giới hạn ghi trong từng ô.</p></details>
       <details><summary>Đổi âm thanh nhưng không nghe khác</summary>
@@ -437,8 +438,8 @@
       <details><summary>File export quá nặng sau khi thay model</summary>
         <p>Tool chỉ xoá được model gốc khi game báo đã thay model thành công. Làm theo thứ tự:</p>
         <ol>
-          <li>Thả model (+ JSON level) vào, đợi game chạy xong. Log phải có dòng <code>Game đã thay levelModel: N mesh model gốc sẽ bị xoá tận gốc khi Export</code>.</li>
-          <li>Bấm Export / Export All <b>ngay</b>. Mỗi lần game reload (đổi thông số có reload, bấm ↻), tool chờ game báo lại — đợi dòng trên hiện lại rồi mới Export.</li>
+          <li>Thả model (+ JSON level) vào, bấm <b>↻ Load lại</b>, đợi game chạy xong. Log phải có dòng <code>Game đã thay levelModel: N mesh model gốc sẽ bị xoá tận gốc khi Export</code>.</li>
+          <li>Bấm Export / Export All <b>ngay</b>. Mỗi lần game reload (bấm ↻ Load lại), tool chờ game báo lại — đợi dòng trên hiện lại rồi mới Export.</li>
           <li>Log Export có <code>♻ xoá tận gốc model cũ: N mesh, giảm ~X KB</code> là được. Export All chỉ ghi chi tiết cho file đầu tiên, các file sau xử lý giống vậy.</li>
         </ol>
         <p>Không bao giờ thấy dòng <code>Game đã thay levelModel</code> → build game chưa có bước báo editor (dev xem mục <i>Báo editor để Export xoá tận gốc model cũ</i>). Lúc đó model mới chỉ được <b>thêm</b> vào file; giảm số đỉnh model (Simplify) hoặc dùng <code>.glb</code> nhẹ hơn.</p>
@@ -882,7 +883,7 @@ releaseCustomSpine() {
 
       <section id="d-cocos-model">
         <h2><span class="n">🧊</span>Model 3D <code>model</code> + map level <code>json</code></h2>
-        <p class="muted">Tool gửi model dạng data URL GLB (đã tự chuyển từ .fbx), JSON dạng chuỗi. Hai loại này luôn reload game khi đổi.</p>
+        <p class="muted">Tool gửi model dạng data URL GLB (đã tự chuyển từ .fbx), JSON dạng chuỗi. Hai loại này cần chạy lại game: người dùng bấm ↻ Load lại sau khi thả file.</p>
         <div class="note tip"><b>Cách nhanh nhất (khuyên dùng, PlayableConfig ≥ 1.4.0):</b> mở <code>assets/Playable/LEVEL_MODEL.md</code> (npx đã chép vào project), chép nguyên file mẫu <code>RuntimeLevelModel.ts</code> ở mục 3, chỉ sửa 3 chỗ <code>HOOK</code>, gọi <code>RuntimeLevelModel.Build(oldRoot, tênPieceTrongJSON)</code> trước khi setup level. Mẫu đã có sẵn: đọc GLB, nén chuẩn Cocos, fit kích thước theo model gốc, ghép tên, báo editor xoá model cũ. Có thể đưa file này cho AI (Claude Code…) làm theo.</div>
         <p class="muted"><b>Vì sao file export to lên khi thay model:</b> model gốc Cocos nén lúc import FBX (<i>Mesh Compress</i>: half-float + meshopt + zlib), còn GLB thường lưu float32 → cùng 1 model, GLB nặng gấp 3–4 lần. Game khai báo <code>modelFormat: 'cocos'</code> thì tool nén model mới y như Cocos (extension <code>CC_mesh</code>), game dựng bằng <code>Mesh.reset</code> + <code>Mesh.initialize</code> (engine tự giải nén). Ví dụ tractor 77 piece: GLB thường ~1137 KB trong HTML (file export +0,73 MB) → <b>~332 KB</b> (file export <b>nhẹ hơn</b> bản gốc 16 KB, vì model cũ 373 KB đã bị xoá).</p>
         <ol class="steps">
@@ -1321,7 +1322,7 @@ void Start() {
     </div>
   </div>
 
-  <footer>Edit Preview · <a href="#version">phiên bản 1.4.0</a></footer>
+  <footer>Edit Preview · <a href="#version">phiên bản 1.4.1</a></footer>
 </div>
 
 <script>

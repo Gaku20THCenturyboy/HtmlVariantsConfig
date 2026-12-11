@@ -1,6 +1,6 @@
 {
   "name": "playable-setup",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Cài PlayableConfig (Edit Preview) vào project Cocos Creator hoặc Unity (Luna).",
   "bin": {
     "playable-setup": "bin/setup.js"

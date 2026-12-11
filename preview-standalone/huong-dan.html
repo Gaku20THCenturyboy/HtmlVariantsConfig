@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hướng dẫn Edit Preview</title>
+<title>Hướng dẫn RocketPlayable</title>
 <style>
   :root {
     --bg:#f6f5fb; --panel:#fff; --line:#e7e5f0; --text:#1d1b2b; --muted:#6c6980;
@@ -167,12 +167,13 @@
   <header class="top">
     <div class="logo">✎</div>
     <div>
-      <h1>Hướng dẫn sử dụng Edit Preview</h1>
+      <h1>Hướng dẫn sử dụng RocketPlayable <small>(Edit Preview)</small></h1>
       <p>Tool chỉnh thông số playable (ảnh, âm thanh, chỉ số gameplay), xem trước ngay và xuất file cho mọi network. File tool: <code>index.html</code> trong cùng thư mục.</p>
       <!-- Mỗi lần sửa repo: cập nhật dòng phiên bản + thêm 1 dòng đầu "Có gì mới" -->
-      <p class="ver" id="version">Phiên bản <b>1.4.2</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.4.0</b> · Unity <b>1.2.0</b></p>
+      <p class="ver" id="version">Phiên bản <b>1.4.3</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.4.0</b> · Unity <b>1.2.0</b></p>
       <details class="changelog"><summary>Có gì mới</summary>
         <ul>
+          <li><b>1.4.3</b> · 11/12/2026 — Tool đổi tên thành <b>RocketPlayable</b>; cạnh tên có nhãn phiên bản (vd <code>v1.4.3</code>, bấm để xem Có gì mới) — so với dòng phiên bản ở đầu hướng dẫn để biết tool đang mở có phải bản mới nhất không.</li>
           <li><b>1.4.2</b> · 11/12/2026 — Export giữ hậu tố mạng: gõ tên <code>newname</code> thì <code>app_applovin.html</code> → <code>newname_applovin.html</code>, <code>app_common_min</code> → <code>newname_common_min</code>… (cả Export HTML lẫn Export All). Bỏ đuôi <code>_edited</code>.</li>
           <li><b>1.4.1</b> · 11/12/2026 — Nút <b>⟲ Reset</b> đổi thành <b>↻ Load lại</b> (góc trên phải), bỏ nút ↻ cạnh nút xoay. Thả file / đổi thông số cần chạy lại game thì game không tự chạy lại nữa: nút Load lại sáng lên, thả xong hết rồi bấm 1 lần. Thông số Live vẫn đổi ngay. Bỏ hết thay đổi: F5 trang.</li>
           <li><b>1.4.0</b> · 11/12/2026 — Thay model không còn làm file export to lên: game khai báo <code>modelFormat: 'cocos'</code> thì tool nén model mới y như Cocos nén FBX (half-float + meshopt + zlib, nhẹ 3–4 lần GLB thường; tractor 77 piece: ~1137 KB → ~332 KB). Nhận cả <code>.glb</code>. File mẫu chép nguyên cho dev: <code>assets/Playable/LEVEL_MODEL.md</code> (Cocos 1.4.0).</li>
@@ -249,7 +250,7 @@
       <h2><span class="n">1</span>Các phần trên màn hình</h2>
       <div class="mock" aria-label="Sơ đồ giao diện tool">
         <div class="bar">
-          <span class="t">Customize: Playable</span>
+          <span class="t">RocketPlayable <small>v1.4.3</small></span>
           <span class="pin">A</span><span class="btn">📂 Mở file</span><span class="btn">📁 Mở thư mục</span><span class="btn">applovin ▾</span>
           <span class="pin">B</span><span class="btn">↶</span><span class="btn">↷</span><span class="btn">↻ Load lại</span>
           <span class="pin">C</span><span class="btn p">Export HTML</span><span class="btn p">Export All</span>
@@ -1324,7 +1325,7 @@ void Start() {
     </div>
   </div>
 
-  <footer>Edit Preview · <a href="#version">phiên bản 1.4.2</a></footer>
+  <footer>RocketPlayable · <a href="#version">phiên bản 1.4.3</a></footer>
 </div>
 
 <script>

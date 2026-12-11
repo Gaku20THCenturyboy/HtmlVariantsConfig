@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Playable Edit Preview (Standalone)</title>
+<title>RocketPlayable</title>
 <style>
   :root {
     --bg:#f6f5fb; --panel:#fff; --line:#e7e5f0; --text:#1d1b2b; --muted:#77748a;
@@ -23,6 +23,7 @@
   header { display:flex; align-items:center; gap:12px; padding:12px 20px; }
   header .title { flex:1; }
   header h1 { font-size:20px; margin:0; }
+  header h1 .ver { font-size:12px; font-weight:500; color:var(--accent); background:var(--accent-soft); padding:2px 8px; border-radius:999px; margin-left:6px; vertical-align:middle; text-decoration:none; }
   header .sub { color:var(--muted); font-size:12px; }
   header select { max-width:260px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; font:inherit; color:var(--text); }
   button:disabled { opacity:.45; cursor:default; }
@@ -106,7 +107,7 @@
 <div id="dropOverlay"><div>Thả file vào đây<small>.html / .zip build · thư mục super-html · preview.config.json</small></div></div>
 <header>
   <div class="title">
-    <h1 id="gameTitle">Customize</h1>
+    <h1><span id="gameTitle">RocketPlayable</span> <a id="toolVer" class="ver" href="huong-dan.html#version" target="_blank" rel="noopener" title="Phiên bản tool · bấm để xem Có gì mới"></a></h1>
     <div class="sub">Live customization · kéo thả file build vào trang</div>
   </div>
   <a class="btn-link" href="huong-dan.html" target="_blank" rel="noopener" title="Mở hướng dẫn sử dụng trong tab mới">📖 Hướng dẫn</a>
@@ -187,6 +188,8 @@ const DEFAULT_CONFIG = {
   ],
 };
 const CONFIG_STORE = 'edit-preview-standalone-config';
+// Phiên bản tool (= package.json version, hiện cạnh tiêu đề). Tăng mỗi lần sửa repo.
+const TOOL_VERSION = '1.4.3';
 // Phiên bản PlayableConfig mới nhất theo engine (khớp VERSION trong cocos/ + unity/). Game báo bản cũ hơn → log nhắc cập nhật.
 const PLAYABLE_LIB_VERSION = { cocos: '1.4.0', unity: '1.2.0' };
 const PLAYABLE_SETUP_CMD = 'npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig';
@@ -2481,9 +2484,10 @@ function setupConfig(cfg) {
   Object.keys(PARAM).forEach(k => delete PARAM[k]);
   Object.keys(defaults).forEach(k => delete defaults[k]);
   activeGroup = 0;
-  const title = CONFIG.title || 'Playable';
-  $('#gameTitle').textContent = 'Customize: ' + title;
-  document.title = title + ' · Edit Preview';
+  // Tiêu đề: RocketPlayable (+ tên game nếu config đặt title riêng)
+  const title = CONFIG.title && CONFIG.title !== 'Playable' ? CONFIG.title : '';
+  $('#gameTitle').textContent = 'RocketPlayable' + (title ? ': ' + title : '');
+  document.title = (title ? title + ' · ' : '') + 'RocketPlayable ' + TOOL_VERSION;
   (CONFIG.groups || []).forEach(g => findGroup(g.group)); // giữ thứ tự nhóm theo config
   // config.params: khai báo tay (key game không tự báo được, vd PlayableImage trên node ẩn) hoặc override
   [...BUILTIN_PARAMS, ...(CONFIG.params || [])].forEach(r => {
@@ -2624,6 +2628,7 @@ const PLACEHOLDER = `<body style="margin:0;height:100vh;display:grid;place-items
   <div>⬇<br><br>Kéo thả file build <b>.html</b> / <b>.zip</b><br>hoặc thư mục <b>super-html</b> vào trang</div></body>`;
 
 (() => {
+  $('#toolVer').textContent = 'v' + TOOL_VERSION;
   const saved = storedConfig();
   setupConfig(saved);
   if (saved) log(`Dùng config đã lưu: ${CONFIG.title || ''} (kéo preview.config.json khác vào để đổi)`);

@@ -2267,12 +2267,14 @@ const exportNameKey = () => EXPORT_NAME_STORE + ((SOURCE && SOURCE.name) || CONF
 const savedExportName = () => { try { return localStorage.getItem(exportNameKey()) || ''; } catch (e) { return ''; } };
 const cleanFileName = s => s.trim().replace(/\.(html?|zip)$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '').trim();
 
-// Trả về tên (không đuôi) người dùng chọn, hoặc null nếu hủy
-function askExportName(title, fallback, ext) {
+// Trả về tên (không đuôi) người dùng chọn, hoặc null nếu hủy. suffix: hậu tố mạng tool tự thêm (bỏ khỏi tên đã lưu nếu lỡ có)
+function askExportName(title, fallback, ext, suffix = '') {
   const dlg = $('#nameDlg'), input = $('#nameDlgInput');
   $('#nameDlgTitle').textContent = title;
   $('#nameDlgExt').textContent = ext;
-  input.value = savedExportName() || fallback;
+  // tên lưu từ bản tool cũ có thể là "xxx_edited" / "xxx_applovin" → bỏ hậu tố
+  const saved = savedExportName().replace(/_edited$/i, '');
+  input.value = stripSuffix(saved, suffix) || fallback;
   return new Promise(resolve => {
     const sync = () => { $('#nameDlgOk').disabled = !cleanFileName(input.value); };
     input.oninput = sync; sync();
@@ -2291,10 +2293,10 @@ function askExportName(title, fallback, ext) {
 
 async function exportHtml() {
   if (!rawHtml) return;
-  const fallback = ((currentFile && currentFile.name) || 'playable.html').replace(/\.html?$/i, '') + '_edited';
-  const base = await askExportName('Đặt tên file Export HTML', fallback, '.html');
-  if (!base) return;
-  const name = base + '.html';
+  const { base: srcBase, suffix } = splitNetName((currentFile && currentFile.name) || 'playable.html', currentFile && currentFile.network);
+  const typed = await askExportName('Đặt tên file Export HTML', CONFIG.exportName || srcBase, suffix + '.html', suffix);
+  if (!typed) return;
+  const name = stripSuffix(typed, suffix) + suffix + '.html';
   const a = document.createElement('a');
   // Bỏ các ảnh/sound rỗng (= dùng asset gốc) để file gọn hơn
   const baked = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
@@ -2320,9 +2322,35 @@ function loadJSZip() {
   });
 }
 
-// Tên gốc cho file export: config.exportName, không có thì lấy theo tên nguồn đã mở
+// Tên file super-html = <tên game>_<mạng>[_biến thể] (vd app_applovin, app_common_min, app_gdt_landscape).
+// Đổi tên chỉ thay phần <tên game>, giữ nguyên hậu tố mạng: app_applovin.html → newname_applovin.html.
+const KNOWN_NETWORKS = ['applovin', 'bigo', 'chartboost', 'common', 'facebook', 'gdt', 'google', 'inmobi', 'ironsource2025',
+  'ironsource', 'kwai', 'liftoff', 'mintegral', 'moloco', 'nefta', 'news_break', 'pangle', 'snapchat', 'tiktok', 'unity',
+  'vungle', 'yandex', 'adcolony', 'tapjoy', 'mytarget', 'appier', 'smadex', 'adikteev', 'toutiao', 'wechat', 'meta'];
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function splitNetName(fileName, network) {
+  const stem = fileName.replace(/\.(html?|zip)$/i, '').replace(/\s*\(\d+\)$/, ''); // bỏ " (2)" trình duyệt thêm khi tải trùng
+  // Ưu tiên tên thư mục mạng (super-html/<mạng>/...), rồi danh sách mạng quen thuộc; lấy vị trí xa nhất về cuối
+  const find = nets => {
+    let best = -1;
+    for (const n of nets) {
+      const re = new RegExp('_' + escRe(n) + '(?=_|$)', 'gi');
+      for (let m; (m = re.exec(stem));) if (m.index > best) best = m.index;
+    }
+    return best;
+  };
+  let i = network && network !== 'single' ? find([network]) : -1;
+  if (i <= 0) i = find(KNOWN_NETWORKS);
+  return i > 0 ? { base: stem.slice(0, i), suffix: stem.slice(i) } : { base: stem, suffix: '' };
+}
+// Tên đã lưu / người dùng gõ lỡ kèm hậu tố mạng (app_applovin) → chỉ lấy phần tên game
+const stripSuffix = (name, suffix) => suffix && name.toLowerCase().endsWith(suffix.toLowerCase()) ? name.slice(0, -suffix.length) || name : name;
+
+// Tên gốc (phần tên game) cho file export: config.exportName, không có thì lấy theo file build đã mở
 function exportBaseName() {
-  return CONFIG.exportName || (SOURCE && SOURCE.name) || 'playable';
+  if (CONFIG.exportName) return CONFIG.exportName;
+  const f = (SOURCE && SOURCE.files[0]) || currentFile;
+  return f ? splitNetName(f.name, f.network).base : (SOURCE && SOURCE.name) || 'playable';
 }
 
 function sizeWarn(network, bytes) {
@@ -2332,8 +2360,10 @@ function sizeWarn(network, bytes) {
 
 async function exportAll() {
   if (!SOURCE) { log('Chưa mở build nào'); return; }
-  const zipBase = await askExportName('Đặt tên file Export All', exportBaseName(), '.html / .zip');
-  if (!zipBase) return;
+  const firstSuffix = splitNetName(SOURCE.files[0].name, SOURCE.files[0].network).suffix;
+  const typed = await askExportName('Đặt tên file Export All', exportBaseName(), '_<mạng>.html / .zip', firstSuffix);
+  if (!typed) return;
+  const zipBase = stripSuffix(typed, firstSuffix);
   const btn = $('#exportAll'); btn.disabled = true;
   try {
     const JSZip = await loadJSZip();
@@ -2350,11 +2380,13 @@ async function exportAll() {
     const usedPaths = new Set();
     for (const file of SOURCE.files) {
       const network = file.network, f = file.name;
-      // Đổi tên file theo tên mới, giữ đuôi (.html / .zip) và tên thư mục network (common, bigo...)
+      // Đổi tên file: thay phần tên game, giữ hậu tố mạng (_applovin, _common_min, _gdt_landscape...), đuôi (.html / .zip)
+      // và tên thư mục network (common, bigo...)
       const dir = network === 'single' ? '' : network + '/';
       const ext = (f.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-      let outPath = dir + zipBase + ext;
-      for (let n = 2; usedPaths.has(outPath.toLowerCase()); n++) outPath = `${dir}${zipBase}_${n}${ext}`;
+      const stem = zipBase + splitNetName(f, network).suffix;
+      let outPath = dir + stem + ext;
+      for (let n = 2; usedPaths.has(outPath.toLowerCase()); n++) outPath = `${dir}${stem}_${n}${ext}`;
       usedPaths.add(outPath.toLowerCase());
       try {
         let blob;

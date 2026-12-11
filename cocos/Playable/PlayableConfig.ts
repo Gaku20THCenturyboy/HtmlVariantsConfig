@@ -38,6 +38,11 @@ export interface ParamMeta {
     /** Chỉ hiện ô này trên editor khi điều kiện đúng: 'key' (bool bật), '!key' (bool tắt), 'key=value' (enum/string bằng value).
      *  Chỉ ẩn trên tool — game vẫn nên tự kiểm tra công tắc trước khi dùng giá trị. */
     showIf?: string;
+    /** type 'model': 'cocos' = game đọc mesh nén chuẩn Cocos (extension CC_mesh) → tool nén như Cocos Mesh Compress,
+     *  model nhẹ ~3-4 lần GLB thường. Code đọc: assets/Playable/LEVEL_MODEL.md. */
+    modelFormat?: 'cocos';
+    /** type 'model' + modelFormat 'cocos': false = không dùng meshopt encode (project tắt module meshopt). Mặc định true. */
+    modelEncode?: boolean;
 }
 
 interface SchemaEntry extends ParamMeta {
@@ -56,7 +61,7 @@ const w: any = (typeof window !== 'undefined') ? window : {};
 
 export class PlayableConfig {
     /** Phiên bản thư viện. Tăng khi phát hành bản mới (khớp package.json + PLAYABLE_LIB_VERSION trong tool). */
-    public static readonly VERSION = '1.3.2';
+    public static readonly VERSION = '1.4.0';
 
     private static _listeners: ListenerEntry[] = [];
     private static _installed = false;

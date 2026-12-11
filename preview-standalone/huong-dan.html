@@ -170,9 +170,10 @@
       <h1>Hướng dẫn sử dụng Edit Preview</h1>
       <p>Tool chỉnh thông số playable (ảnh, âm thanh, chỉ số gameplay), xem trước ngay và xuất file cho mọi network. File tool: <code>index.html</code> trong cùng thư mục.</p>
       <!-- Mỗi lần sửa repo: cập nhật dòng phiên bản + thêm 1 dòng đầu "Có gì mới" -->
-      <p class="ver" id="version">Phiên bản <b>1.3.4</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.3.2</b> · Unity <b>1.2.0</b></p>
+      <p class="ver" id="version">Phiên bản <b>1.4.0</b> · cập nhật 11/12/2026 · PlayableConfig Cocos <b>1.4.0</b> · Unity <b>1.2.0</b></p>
       <details class="changelog"><summary>Có gì mới</summary>
         <ul>
+          <li><b>1.4.0</b> · 11/12/2026 — Thay model không còn làm file export to lên: game khai báo <code>modelFormat: 'cocos'</code> thì tool nén model mới y như Cocos nén FBX (half-float + meshopt + zlib, nhẹ 3–4 lần GLB thường; tractor 77 piece: ~1137 KB → ~332 KB). Nhận cả <code>.glb</code>. File mẫu chép nguyên cho dev: <code>assets/Playable/LEVEL_MODEL.md</code> (Cocos 1.4.0).</li>
           <li><b>1.3.4</b> · 11/12/2026 — Sửa log <code>Game đã thay levelModel: 0 mesh</code> với game build bằng <code>[...new Set()]</code> (Cocos dịch thành <code>[].concat(Set)</code>): tool tự trải ra, xoá đủ model cũ mà không cần build lại game. Hướng dẫn dev (Cocos 1.3.2): dùng <code>Array.from(new Set())</code>.</li>
           <li><b>1.3.3</b> · 11/12/2026 — Hướng dẫn hiện số phiên bản + mục "Có gì mới" (cập nhật mỗi lần sửa).</li>
           <li><b>1.3.2</b> · 11/12/2026 — Export xoá được model 3D cũ với build super-html dạng zip / <code>_min</code> (trước đây chỉ bản common không nén mới xoá được).</li>
@@ -441,7 +442,8 @@
           <li>Log Export có <code>♻ xoá tận gốc model cũ: N mesh, giảm ~X KB</code> là được. Export All chỉ ghi chi tiết cho file đầu tiên, các file sau xử lý giống vậy.</li>
         </ol>
         <p>Không bao giờ thấy dòng <code>Game đã thay levelModel</code> → build game chưa có bước báo editor (dev xem mục <i>Báo editor để Export xoá tận gốc model cũ</i>). Lúc đó model mới chỉ được <b>thêm</b> vào file; giảm số đỉnh model (Simplify) hoặc dùng <code>.glb</code> nhẹ hơn.</p>
-        <p>Thấy dòng đó nhưng là <code>Game đã thay levelModel: <b>0</b> mesh…</code> → game có báo nhưng gửi danh sách rỗng: lỗi ở hàm <code>collectOldMeshes</code> trong code game, không phải lỗi tool. Gửi dev mục <i>Báo editor để Export xoá tận gốc model cũ</i> (có code mẫu đầy đủ + bảng nguyên nhân) hoặc file <code>assets/Playable/CLAUDE.md</code> mục 5.7.</p></details>
+        <p>Thấy dòng đó nhưng là <code>Game đã thay levelModel: <b>0</b> mesh…</code> → game có báo nhưng gửi danh sách rỗng: lỗi ở hàm <code>collectOldMeshes</code> trong code game, không phải lỗi tool. Gửi dev mục <i>Báo editor để Export xoá tận gốc model cũ</i> (có code mẫu đầy đủ + bảng nguyên nhân) hoặc file <code>assets/Playable/CLAUDE.md</code> mục 5.7.</p>
+        <p>Đã xoá được model cũ (<code>♻ … N/N mesh</code>) mà file vẫn to hơn bản gốc, log có <code>ℹ Game chưa khai báo modelFormat:'cocos'</code> và <code>GLB … KB</code> → model mới đang lưu dạng GLB thường (float32), nặng gấp 3–4 lần model gốc Cocos đã nén. Gửi dev file <code>assets/Playable/LEVEL_MODEL.md</code> (code mẫu chép nguyên được). Build mới có khai báo thì log hiện <code>mesh Cocos … KB</code> và file export thường bằng hoặc nhẹ hơn bản gốc. Trong lúc chờ: giảm <b>Simplify</b> (vd 0.5) để nhẹ bớt.</p></details>
     </section>
   </div>
 
@@ -450,7 +452,7 @@
 
     <!-- ================================ COCOS ================================ -->
     <div class="eng" id="eng-cocos">
-      <div class="platform"><span>🟦</span>Cocos Creator <small>TypeScript · PlayableConfig 1.3.2</small></div>
+      <div class="platform"><span>🟦</span>Cocos Creator <small>TypeScript · PlayableConfig 1.4.0</small></div>
       <div class="toc">
         <a href="#d-cocos-setup">Cài đặt</a><a href="#d-cocos-rule">Quy tắc chung</a>
         <a href="#d-cocos-int">int</a><a href="#d-cocos-float">float</a><a href="#d-cocos-bool">bool</a><a href="#d-cocos-string">string</a>
@@ -880,10 +882,12 @@ releaseCustomSpine() {
 
       <section id="d-cocos-model">
         <h2><span class="n">🧊</span>Model 3D <code>model</code> + map level <code>json</code></h2>
-        <p class="muted">Mẫu: ThreadJam <code>assets/scripts/RuntimeLevelModel.ts</code>. Tool gửi model dạng data URL GLB (đã tự chuyển từ .fbx), JSON dạng chuỗi. Hai loại này luôn reload game khi đổi.</p>
+        <p class="muted">Tool gửi model dạng data URL GLB (đã tự chuyển từ .fbx), JSON dạng chuỗi. Hai loại này luôn reload game khi đổi.</p>
+        <div class="note tip"><b>Cách nhanh nhất (khuyên dùng, PlayableConfig ≥ 1.4.0):</b> mở <code>assets/Playable/LEVEL_MODEL.md</code> (npx đã chép vào project), chép nguyên file mẫu <code>RuntimeLevelModel.ts</code> ở mục 3, chỉ sửa 3 chỗ <code>HOOK</code>, gọi <code>RuntimeLevelModel.Build(oldRoot, tênPieceTrongJSON)</code> trước khi setup level. Mẫu đã có sẵn: đọc GLB, nén chuẩn Cocos, fit kích thước theo model gốc, ghép tên, báo editor xoá model cũ. Có thể đưa file này cho AI (Claude Code…) làm theo.</div>
+        <p class="muted"><b>Vì sao file export to lên khi thay model:</b> model gốc Cocos nén lúc import FBX (<i>Mesh Compress</i>: half-float + meshopt + zlib), còn GLB thường lưu float32 → cùng 1 model, GLB nặng gấp 3–4 lần. Game khai báo <code>modelFormat: 'cocos'</code> thì tool nén model mới y như Cocos (extension <code>CC_mesh</code>), game dựng bằng <code>Mesh.reset</code> + <code>Mesh.initialize</code> (engine tự giải nén). Ví dụ tractor 77 piece: GLB thường ~1137 KB trong HTML (file export +0,73 MB) → <b>~332 KB</b> (file export <b>nhẹ hơn</b> bản gốc 16 KB, vì model cũ 373 KB đã bị xoá).</p>
         <ol class="steps">
-          <li><b>Khai báo + đọc</b><span class="muted">Trong hàm chạy <b>đồng bộ, trước khi dựng level</b> (vd <code>RuntimeLevelModel.prepare()</code>):</span>
-<pre><code>PlayableConfig.declare('levelModel', 'model', '', { group: 'Level', label: 'Model (.fbx / .glb)', maxKB: 8192 });
+          <li><b>Khai báo + đọc</b><span class="muted">Trong hàm chạy <b>đồng bộ, trước khi dựng level</b> (vd <code>RuntimeLevelModel.prepare()</code>). <code>modelFormat: 'cocos'</code> chỉ thêm khi code đọc được <code>CC_mesh</code> (mẫu trong <code>LEVEL_MODEL.md</code>); project tắt module meshopt (Project Settings › Feature Cropping) thì thêm <code>modelEncode: false</code>:</span>
+<pre><code>PlayableConfig.declare('levelModel', 'model', '', { group: 'Level', label: 'Model (.fbx / .glb)', maxKB: 8192, modelFormat: 'cocos' });
 PlayableConfig.declare('levelPieceJson', 'json', '', { group: 'Level', label: 'J_piece_list.json' });
 
 const modelUrl = PlayableConfig.getString('levelModel', '');     // '' = model gốc trong scene
@@ -910,6 +914,14 @@ for (const n of nodes) {
     // gắn AccessoryController + đưa vào PieceElement.accessories; màu theo accessories[].textureNames (Button_Red → Red)
 }
 oldRoot.destroy();</code></pre>
+<span class="muted"><b>Đọc mesh nén chuẩn Cocos</b> (khi khai báo <code>modelFormat: 'cocos'</code>): mỗi mesh trong GLB có <code>extensions.CC_mesh</code> thay cho <code>primitives</code>. Code đầy đủ (<code>ccStruct</code>, nhánh đọc trong <code>parseGlb</code>) ở <code>LEVEL_MODEL.md</code>; phần dựng mesh:</span>
+<pre><code>if (g.cc) {                                   // g.cc = { struct: ccStruct(...) MỚI cho mỗi mesh, data: new Uint8Array(buf.slice(...)) }
+    const mesh = new Mesh();
+    mesh.reset({ struct: g.cc.struct, data: g.cc.data });
+    mesh.initialize();                        // engine: zlib → meshopt → (dequantize nếu GPU không đọc half-float)
+    return mesh;
+}</code></pre>
+<span class="muted">Không dùng chung 1 struct cho nhiều mesh (engine sửa thẳng struct khi giải nén); <code>data</code> phải là bản copy (<code>buf.slice</code>), không phải view; mesh nén lưu half-float → đọc kích thước bằng <code>mesh.struct.minPosition/maxPosition</code>, không dùng <code>readAttribute</code>. Build cũ (chưa có code này) nhận model <code>CC_mesh</code> sẽ từ chối và giữ model gốc → cập nhật code <b>trước</b> rồi mới thêm <code>modelFormat</code>.</span>
 <span class="muted">Phụ kiện sinh lúc chạy không có RigidBody → <code>AccessoryController.Jump()</code> có nhánh tween bay lên rồi biến mất. <code>PieceElement.Init()</code> bỏ node <code>AccessoryController</code> khỏi template để piece con không mang phụ kiện.</span></li>
           <li><b>Thông số đặt model</b><span class="muted">Chỉnh được khi đang chơi → <code>on()</code>; chỉ đọc lúc khởi động → <code>reload: true</code>:</span>
 <pre><code>PlayableConfig.declare('modelScale', 'float', 1, { group: 'Level', label: 'Scale model', min: 0.1, max: 5, step: 0.01 });
@@ -1309,7 +1321,7 @@ void Start() {
     </div>
   </div>
 
-  <footer>Edit Preview · <a href="#version">phiên bản 1.3.4</a></footer>
+  <footer>Edit Preview · <a href="#version">phiên bản 1.4.0</a></footer>
 </div>
 
 <script>

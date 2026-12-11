@@ -188,7 +188,7 @@ const DEFAULT_CONFIG = {
 };
 const CONFIG_STORE = 'edit-preview-standalone-config';
 // Phiên bản PlayableConfig mới nhất theo engine (khớp VERSION trong cocos/ + unity/). Game báo bản cũ hơn → log nhắc cập nhật.
-const PLAYABLE_LIB_VERSION = { cocos: '1.3.2', unity: '1.2.0' };
+const PLAYABLE_LIB_VERSION = { cocos: '1.4.0', unity: '1.2.0' };
 const PLAYABLE_SETUP_CMD = 'npx --allow-git=all github:Gaku20THCenturyboy/HtmlVariantsConfig';
 let CONFIG = { ...DEFAULT_CONFIG };
 
@@ -261,6 +261,8 @@ const DEFAULT_ICONS = { UI: '🖼', Audio: '🔊', Player: '🚀', Enemy: '👾'
 const META_FIELDS = ['label', 'type', 'min', 'max', 'step', 'hint', 'maxKB', 'reload', 'options', 'showIf'];
 // Thông tin ảnh gốc (PlayableConfig.imageSource) — game luôn là nguồn đúng → ghi đè cả khi key có trong config/cache
 const REPLACE_FIELDS = ['replaceUuid', 'replaceRect', 'replaceRotated', 'replaceFit', 'replaceConflict'];
+// Model: game khai báo định dạng nó đọc được (modelFormat 'cocos' = mesh nén chuẩn Cocos, modelEncode false = không meshopt)
+const MODEL_FIELDS = ['modelFormat', 'modelEncode'];
 let seenKeys = new Set();     // key game đã báo trong lần load hiện tại
 let schemaReceived = false;   // đã nhận ít nhất 1 schema từ game (để hiện badge ⚠)
 
@@ -323,7 +325,10 @@ function normalizeParam(r) {
       p.maxKB = r.maxKB || 2048;
       if (r.spineSrc && typeof r.spineSrc === 'object') p.spineSrc = r.spineSrc; // PlayableConfig.spineSource
     }
-    if (p.type === 'model') p.maxKB = r.maxKB || 8192;
+    if (p.type === 'model') {
+      p.maxKB = r.maxKB || 8192;
+      for (const f of MODEL_FIELDS) if (r[f] !== undefined) p[f] = r[f]; // 'cocos' → tool nén mesh như Cocos
+    }
   }
   // model/json: game chỉ đọc lúc khởi động -> đổi là reload iframe
   if (r.reload || p.type === 'model' || p.type === 'json') p.reload = true;
@@ -363,6 +368,8 @@ function mergeSchema(list, live) {
       // showIf: code game là nguồn đúng (cache cũ có thể lệch)
       if (live && r.showIf !== undefined && String(r.showIf) !== String(ex.showIf)) { ex.showIf = String(r.showIf); changed = true; }
       for (const f of REPLACE_FIELDS) if ((live || ex[f] === undefined) && r[f] !== undefined && String(ex[f]) !== String(r[f])) { ex[f] = r[f]; changed = true; }
+      // Định dạng model: code game hiện tại là nguồn đúng (build mới có/không hỗ trợ 'cocos')
+      if (ex.type === 'model') for (const f of MODEL_FIELDS) if ((live || ex[f] === undefined) && r[f] !== ex[f]) { if (r[f] === undefined) { if (live) delete ex[f]; } else ex[f] = r[f]; }
       // Spine gốc: game luôn là nguồn đúng (giống REPLACE_FIELDS, nhưng là object)
       if (r.spineSrc && typeof r.spineSrc === 'object' && (live || !ex.spineSrc) && JSON.stringify(ex.spineSrc) !== JSON.stringify(r.spineSrc)) { ex.spineSrc = r.spineSrc; changed = true; }
       if (r.lunaSrc && typeof r.lunaSrc === 'object' && JSON.stringify(ex.lunaSrc) !== JSON.stringify(r.lunaSrc)) { ex.lunaSrc = r.lunaSrc; ex.htmlOnly = true; changed = lunaChanged = true; }
@@ -1761,8 +1768,9 @@ function loadThree() {
     import(`${THREE_CDN}/examples/jsm/utils/BufferGeometryUtils.js/+esm`),
     import(`${THREE_CDN}/+esm`),
     import(`${MESHOPT_CDN}/+esm`).then(async m => { await Promise.all([m.MeshoptSimplifier.ready, m.MeshoptEncoder.ready]); return m; }),
-  ]).then(([f, g, u, t, mo]) => ({
-    FBXLoader: f.FBXLoader, GLTFExporter: g.GLTFExporter, mergeVertices: u.mergeVertices,
+    import(`${THREE_CDN}/examples/jsm/loaders/GLTFLoader.js/+esm`),
+  ]).then(([f, g, u, t, mo, gl]) => ({
+    FBXLoader: f.FBXLoader, GLTFExporter: g.GLTFExporter, GLTFLoader: gl.GLTFLoader, mergeVertices: u.mergeVertices,
     Float32BufferAttribute: t.Float32BufferAttribute, BufferAttribute: t.BufferAttribute, PropertyBinding: t.PropertyBinding,
     Simplifier: mo.MeshoptSimplifier, Encoder: mo.MeshoptEncoder,
   })).catch(e => { threeLibs = null; throw new Error('Không tải được three.js/meshoptimizer: ' + e.message); });
@@ -1771,7 +1779,8 @@ function loadThree() {
 // ===== Nén mesh giống thiết lập FBX của Cocos (Mesh Simplify + Mesh Optimize) =====
 // Cocos: Mesh Simplify (Target Ratio 0.7, Auto Error Rate, Lock Boundary) + Mesh Optimize (Vertex Cache, Vertex Fetch).
 // Dùng meshoptimizer (cùng thư viện Cocos dùng). Overdraw không có trong bản JS -> bỏ.
-// Mesh Compress (encode/compress/quantize) KHÔNG làm: game tự đọc GLB, cần thêm bộ giải nén vào game.
+// Mesh Compress (quantize + encode + compress) chỉ làm khi game khai báo modelFormat:'cocos' (xem buildCcGlb):
+// game dựng cc.Mesh từ struct/data đã nén, engine tự giải nén (Mesh.initialize) y như model import trong editor.
 const MESHOPT_CDN = 'https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0';
 const SIMPLIFY_KEY = 'pv.meshSimplifyRatio';
 let simplifyRatio = (() => { const v = parseFloat(localStorage.getItem(SIMPLIFY_KEY)); return v > 0 && v <= 1 ? v : 0.7; })();
@@ -1859,20 +1868,165 @@ function preparePieces(root, libs) {
   return tops.map(o => o.name);
 }
 
-async function fbxToGlb(buffer) {
+// opts.cocos: true -> GLB chứa mesh nén chuẩn Cocos (extension CC_mesh, xem buildCcGlb); false -> GLB thường (float32).
+// opts.encode: dùng meshopt encode (build game phải có module meshopt — Project Settings › Feature Cropping).
+// opts.isGlb: buffer là .glb (đọc bằng GLTFLoader, qua cùng pipeline slim/simplify/optimize) thay vì .fbx.
+async function fbxToGlb(buffer, opts = {}) {
   const libs = await loadThree();
   // FBXLoader "làm sạch" tên node (done.280 -> done280) -> tạm tắt để giữ tên gốc, khớp namepiece/nameAccessory
   const PB = libs.PropertyBinding, sanitize = PB.sanitizeNodeName;
   let root;
   PB.sanitizeNodeName = n => n;
-  try { root = new libs.FBXLoader().parse(buffer, ''); } finally { PB.sanitizeNodeName = sanitize; }
+  try {
+    root = opts.isGlb ? (await new libs.GLTFLoader().parseAsync(buffer, '')).scene : new libs.FBXLoader().parse(buffer, '');
+  } finally { PB.sanitizeNodeName = sanitize; }
   Object.keys(meshStats).forEach(k => meshStats[k] = 0);
   const names = preparePieces(root, libs);
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '-';
   log(`  Nén mesh (Simplify ${simplifyRatio < 1 ? simplifyRatio : 'tắt'} + Optimize): ${meshStats.triIn} → ${meshStats.triOut} tam giác (${pct(meshStats.triOut, meshStats.triIn)}), ${meshStats.vtxIn} → ${meshStats.vtxOut} đỉnh`);
   root.animations = [];
+  if (opts.cocos) return { glb: await buildCcGlb(root, libs, opts.encode !== false), names };
   const glb = await new libs.GLTFExporter().parseAsync(root, { binary: true, onlyVisible: false, animations: [] });
   return { glb, names };
+}
+
+// ===== Mesh nén chuẩn Cocos (Mesh Compress: quantize + encode + compress) =====
+// Định dạng giống hệt mesh Cocos import FBX với Mesh Compress bật (đối chiếu struct thật trong build):
+//   vertexBundles[0]: interleave a_position RGB16F(29) + a_normal RGB16F(29) + a_texCoord RG16F(18), stride 16
+//   primitives[0]: TRIANGLE_LIST(7), indexView stride 2 (≤65535 đỉnh) / 4; index căn lề 4 byte sau vertex
+//   quantized (half-float) → encoded (meshopt encodeVertexBuffer/encodeIndexBuffer) → compressed (zlib cả khối)
+// Game: m = new Mesh(); m.reset({ struct, data }); m.initialize() → engine tự inflate → decode → dequantize.
+// GLB: node/tên/transform như GLTFExporter.
+//   extensions.CC_mesh (cấp GLB) = { version, quantized, encoded, compressed, primitiveMode, stride, attributes }
+//   meshes[i] = { name, primitives: [], extensions: { CC_mesh: { bufferView, vertex: [len, count], index: [offset, len, count, stride], min, max } } }
+//   bufferView = data đã zlib; offset/len trong vertex/index tính trên data SAU khi inflate.
+// extensionsRequired ['CC_mesh'] → game chưa hỗ trợ sẽ từ chối (giữ model gốc) thay vì đọc sai.
+const CC_MESH_EXT = 'CC_mesh';
+const ccMeshStats = { raw: 0, packed: 0 };
+const _h32 = new Float32Array(1), _h32u = new Uint32Array(_h32.buffer);
+function floatToHalf(v) {
+  _h32[0] = v; const x = _h32u[0];
+  const s = (x >>> 16) & 0x8000, m = x & 0x7fffff;
+  let e = ((x >>> 23) & 0xff) - 112;            // -127 + 15
+  if (e >= 31) return s | 0x7c00;                // quá lớn → inf (vị trí model không bao giờ tới 65504)
+  if (e <= 0) {                                  // subnormal / 0
+    if (e < -10) return s;
+    const mm = m | 0x800000, sh = 14 - e;
+    return s | ((mm >> sh) + ((mm >> (sh - 1)) & 1));
+  }
+  return (s | (e << 10) | (m >> 13)) + ((m >> 12) & 1); // làm tròn gần nhất (tràn mantissa tự cộng vào exponent)
+}
+async function zlibDeflate(u8) {
+  // CompressionStream('deflate') = zlib (RFC1950, có adler32) — đúng định dạng zlib.Inflate của engine đọc
+  const cs = new CompressionStream('deflate');
+  const out = new Response(new Blob([u8]).stream().pipeThrough(cs)).arrayBuffer();
+  return new Uint8Array(await out);
+}
+async function encodeCcMesh(geo, Encoder, encode) {
+  const pos = geo.getAttribute('position');
+  if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+  const nor = geo.getAttribute('normal'), uv = geo.getAttribute('uv');
+  const n = pos.count, stride = 16;
+  const vb = new Uint8Array(n * stride), dv = new DataView(vb.buffer);
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < n; i++) {
+    let o = i * stride;
+    for (let j = 0; j < 3; j++, o += 2) {
+      const v = pos.array[i * 3 + j];
+      if (v < min[j]) min[j] = v; if (v > max[j]) max[j] = v;
+      dv.setUint16(o, floatToHalf(v), true);
+    }
+    for (let j = 0; j < 3; j++, o += 2) dv.setUint16(o, floatToHalf(nor.array[i * 3 + j]), true);
+    for (let j = 0; j < 2; j++, o += 2) dv.setUint16(o, floatToHalf(uv ? uv.array[i * 2 + j] : 0), true);
+  }
+  const src = geo.index.array, icount = src.length, istride = n > 65535 ? 4 : 2;
+  const ib = istride === 2 ? new Uint8Array(Uint16Array.from(src).buffer) : new Uint8Array(Uint32Array.from(src).buffer);
+  const ev = encode ? Encoder.encodeVertexBuffer(vb, n, stride) : vb;
+  const ei = encode ? Encoder.encodeIndexBuffer(ib, icount, istride) : ib;
+  const ioff = (ev.length + 3) & ~3;
+  const blob = new Uint8Array(ioff + ei.length);
+  blob.set(ev, 0); blob.set(ei, ioff);
+  // Chỉ phần riêng của mesh; phần chung (attributes, stride, cờ) nằm ở extensions.CC_mesh cấp GLB (ccMeshTop).
+  // Game dựng lại Mesh.IStruct: indexView = index[0..3], vertex view = { offset 0, length vertex[0], count vertex[1], stride }.
+  // Bounds làm tròn 7 chữ số và nới ra ngoài (không được nhỏ hơn mesh thật: culling / fit scale).
+  const lo = v => { const r = +v.toPrecision(7); return r > v ? r - (Math.abs(r) * 1e-6 + 1e-9) : r; };
+  const hi = v => { const r = +v.toPrecision(7); return r < v ? r + (Math.abs(r) * 1e-6 + 1e-9) : r; };
+  const desc = {
+    vertex: [ev.length, n],
+    index: [ioff, ei.length, icount, istride],
+    min: min.map(lo), max: max.map(hi),
+  };
+  const data = await zlibDeflate(blob);
+  ccMeshStats.raw += n * 32 + icount * istride; ccMeshStats.packed += data.length;
+  return { desc, data };
+}
+const ccMeshTop = encode => ({
+  version: 1, quantized: true, encoded: !!encode, compressed: true, primitiveMode: 7, stride: 16,
+  attributes: [
+    { name: 'a_position', format: 29, isNormalized: false },
+    { name: 'a_normal', format: 29, isNormalized: false },
+    { name: 'a_texCoord', format: 18, isNormalized: false },
+  ],
+});
+async function buildCcGlb(root, libs, encode) {
+  ccMeshStats.raw = ccMeshStats.packed = 0;
+  const nodes = [], meshes = [], views = [], chunks = [];
+  let binLen = 0;
+  const meshOf = new Map(); // geometry dùng chung (phụ kiện giống nhau) -> 1 mesh
+  const addMesh = async o => {
+    if (meshOf.has(o.geometry)) return meshOf.get(o.geometry);
+    const { desc, data } = await encodeCcMesh(o.geometry, libs.Encoder, encode);
+    const pad = (4 - (binLen & 3)) & 3;
+    if (pad) { chunks.push(new Uint8Array(pad)); binLen += pad; }
+    views.push({ buffer: 0, byteOffset: binLen, byteLength: data.length });
+    chunks.push(data); binLen += data.length;
+    meshes.push({ name: o.name, primitives: [], extensions: { [CC_MESH_EXT]: { bufferView: views.length - 1, ...desc } } });
+    meshOf.set(o.geometry, meshes.length - 1);
+    return meshes.length - 1;
+  };
+  const addNode = async o => {
+    const nd = { name: o.name };
+    const p = o.position, q = o.quaternion, s = o.scale;
+    const f = v => +v.toPrecision(7); // độ chính xác float32 (engine lưu transform dạng float32)
+    if (p.x || p.y || p.z) nd.translation = [f(p.x), f(p.y), f(p.z)];
+    if (q.x || q.y || q.z || q.w !== 1) nd.rotation = [f(q.x), f(q.y), f(q.z), f(q.w)];
+    if (s.x !== 1 || s.y !== 1 || s.z !== 1) nd.scale = [f(s.x), f(s.y), f(s.z)];
+    const idx = nodes.length; nodes.push(nd);
+    if (o.isMesh) nd.mesh = await addMesh(o);
+    const kids = [];
+    for (const c of o.children) if (!c.isLight && !c.isCamera) kids.push(await addNode(c));
+    if (kids.length) nd.children = kids;
+    return idx;
+  };
+  const rootIdx = await addNode(root);
+  const json = {
+    asset: { version: '2.0', generator: `Edit Preview (${CC_MESH_EXT}: quantize${encode ? ' + meshopt' : ''} + zlib)` },
+    extensionsUsed: [CC_MESH_EXT], extensionsRequired: [CC_MESH_EXT],
+    extensions: { [CC_MESH_EXT]: ccMeshTop(encode) },
+    scene: 0, scenes: [{ nodes: [rootIdx] }], nodes, meshes,
+    buffers: [{ byteLength: binLen }], bufferViews: views,
+  };
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(json));
+  const jlen = (jsonBytes.length + 3) & ~3, blen = (binLen + 3) & ~3;
+  const out = new Uint8Array(12 + 8 + jlen + 8 + blen), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jlen, true); dv.setUint32(16, 0x4E4F534A, true);
+  out.set(jsonBytes, 20); out.fill(0x20, 20 + jsonBytes.length, 20 + jlen);
+  let o = 20 + jlen;
+  dv.setUint32(o, blen, true); dv.setUint32(o + 4, 0x004E4942, true); o += 8;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  log(`  Nén như Cocos (quantize${encode ? ' + meshopt' : ''} + zlib): ${(ccMeshStats.raw / 1024).toFixed(0)} KB → ${(ccMeshStats.packed / 1024).toFixed(0)} KB, ${meshes.length} mesh`);
+  return out.buffer;
+}
+
+// GLB đã là mesh nén chuẩn Cocos (do tool tạo)?
+function glbIsCc(buffer) {
+  try {
+    const dv = new DataView(buffer);
+    if (dv.getUint32(0, true) !== 0x46546C67) return false;
+    const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, dv.getUint32(12, true))));
+    return (json.extensionsUsed || []).includes(CC_MESH_EXT);
+  } catch (e) { return false; }
 }
 
 // Đọc tên mesh trong GLB (để đối chiếu với J_piece_list)
@@ -1881,7 +2035,8 @@ function glbMeshNames(buffer) {
   if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('Không phải file GLB');
   const len = dv.getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, len)));
-  if ((json.extensionsRequired || []).length) throw new Error('GLB dùng extension chưa hỗ trợ: ' + json.extensionsRequired.join(', ') + ' (export lại không nén Draco/meshopt)');
+  const req = (json.extensionsRequired || []).filter(x => x !== CC_MESH_EXT);
+  if (req.length) throw new Error('GLB dùng extension chưa hỗ trợ: ' + req.join(', ') + ' (export lại không nén Draco/meshopt)');
   // Mesh cấp trên cùng = piece; mesh lồng bên trong = phụ kiện của piece đó (names.acc[piece] = [tên phụ kiện])
   const nodes = json.nodes || [], names = [];
   names.acc = {};
@@ -1934,7 +2089,7 @@ function renderModelField(p) {
       <span class="ph">⬆<br>Drop model here or <u>browse</u><br><small>.fbx (tự convert sang GLB) hoặc .glb · Max ${(p.maxKB / 1024).toFixed(0)} MB sau convert</small></span>
       <span class="sum" style="display:none"></span></label>
     <div class="row img-actions"><small class="info"></small><span style="flex:1"></span><button type="button" class="icon clear" title="Về model gốc">✕</button></div>
-    <div class="row"><small title="Giống Mesh Simplify › Target Ratio của Cocos (chỉ áp dụng khi upload .fbx). 1 = không giảm tam giác">Simplify (tỉ lệ tam giác giữ lại, .fbx)</small><span style="flex:1"></span>
+    <div class="row"><small title="Giống Mesh Simplify › Target Ratio của Cocos (áp dụng khi upload .fbx; .glb khi game dùng modelFormat 'cocos'). 1 = không giảm tam giác">Simplify (tỉ lệ tam giác giữ lại)</small><span style="flex:1"></span>
       <input type="number" class="simplify" min="0.1" max="1" step="0.05" style="width:70px"></div>`;
   const drop = el.querySelector('.drop'), file = el.querySelector('input');
   const simp = el.querySelector('.simplify');
@@ -1951,7 +2106,7 @@ function renderModelField(p) {
     const v = values[p.key];
     ph.style.display = v ? 'none' : ''; sum.style.display = v ? '' : 'none';
     if (v) sum.innerHTML = `<b>${esc(p._fileName || 'model.glb')}</b><br><small>${esc(p._summary || '')}</small>`;
-    info.textContent = v ? `GLB ${(v.length * 0.75 / 1024).toFixed(0)} KB` : (p.hint ? 'Model gốc · ' + p.hint : 'Model gốc');
+    info.textContent = v ? `${p.modelFormat === 'cocos' ? 'Mesh Cocos' : 'GLB'} ${(v.length * 0.75 / 1024).toFixed(0)} KB` : (p.hint ? 'Model gốc · ' + p.hint : 'Model gốc');
     info.title = p.hint || '';
     changed.textContent = v ? '● đã chỉnh' : '';
   };
@@ -1961,15 +2116,21 @@ function renderModelField(p) {
     if (!isFbx && !isGlb) return log('Model phải là .fbx hoặc .glb (.gltf rời chưa hỗ trợ)');
     try {
       let buf = await f.arrayBuffer(), names;
-      lastFbx = isFbx ? f : null;
-      if (isFbx) {
-        log(`Convert ${f.name} (${(f.size / 1024).toFixed(0)} KB) → GLB...`);
-        ({ glb: buf, names } = await fbxToGlb(buf));
+      // Game khai báo modelFormat:'cocos' (meta của key model) → nén mesh như Cocos (nhẹ ~3-4 lần GLB thường)
+      const cocos = p.modelFormat === 'cocos', encode = p.modelEncode !== false;
+      const already = isGlb && glbIsCc(buf);
+      const convert = isFbx || (cocos && isGlb && !already);
+      lastFbx = convert ? f : null;
+      if (convert) {
+        log(`Convert ${f.name} (${(f.size / 1024).toFixed(0)} KB) → ${cocos ? 'mesh nén chuẩn Cocos' : 'GLB'}...`);
+        ({ glb: buf, names } = await fbxToGlb(buf, { cocos, encode, isGlb }));
       }
+      if (!cocos && (isFbx || isGlb)) log(`  ℹ Game chưa khai báo modelFormat:'cocos' → GLB thường (float32, nặng ~3-4 lần mesh Cocos nén). Dev: xem assets/Playable/LEVEL_MODEL.md`);
+      if (already && !cocos) return log(`${f.name}: GLB nén Cocos (CC_mesh) nhưng game chưa hỗ trợ → dùng .fbx / .glb gốc`);
       names = glbMeshNames(buf);
       if (!names.length) return log(`${f.name}: không có mesh nào`);
       if (buf.byteLength > p.maxKB * 1024) return log(`Model quá lớn (${(buf.byteLength / 1024).toFixed(0)} KB > ${p.maxKB} KB)`);
-      log(`${f.name}: ${names.length} mesh, GLB ${(buf.byteLength / 1024).toFixed(0)} KB (~${(buf.byteLength * 1.37 / 1024).toFixed(0)} KB khi nhúng vào HTML)`);
+      log(`${f.name}: ${names.length} mesh, ${cocos ? 'mesh Cocos' : 'GLB'} ${(buf.byteLength / 1024).toFixed(0)} KB (~${(buf.byteLength * 1.37 / 1024).toFixed(0)} KB khi nhúng vào HTML)`);
       log(`  Tên mesh: ${names.join(', ')}`);
       lastModelNames = names;
       checkPieceNames(names);

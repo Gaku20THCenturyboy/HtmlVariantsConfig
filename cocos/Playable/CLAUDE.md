@@ -66,6 +66,10 @@ Tool-only fields (not in the TS interface → build the meta object as `any`):
 - `replaceFit` — `contain` (default; `cover` default for JPG) | `stretch` | `cover`.
 - `spineSrc` — original SkeletonData descriptor (see §5.6).
 - `htmlOnly: true` — value is consumed by the tool, not sent to the game runtime.
+- `modelFormat: 'cocos'` (type `model`, lib ≥ 1.4.0 has it in the interface) — game reads Cocos-compressed meshes (GLB
+  extension `CC_mesh`) → tool compresses like Cocos Mesh Compress (half-float + meshopt + zlib), ~3-4× smaller than a
+  float GLB. Code: `assets/Playable/LEVEL_MODEL.md`. Omitted → plain float32 GLB (old behaviour).
+- `modelEncode: false` — with `modelFormat:'cocos'`, skip meshopt (project culled the `meshopt` engine module).
 
 Value formats: color `#rrggbb`; vec `"x,y"` / `"x,y,z"`; image/audio/model = data URL; json = string;
 spine = JSON string `{ name, json, atlas, textures: { pageName: dataURL } }`.
@@ -151,8 +155,17 @@ Two options:
   `new sp.SkeletonData()` with a unique `_uuid` set BEFORE `skeletonJson`, then `textures/textureNames/atlasText/skeletonJson`.
   Keep original SkeletonData to restore; delay game start until loaded. Full code: `huong-dan.html#d-cocos-spine`.
 
-### 5.7 Model 3D + level JSON (reference implementation: ThreadJam `assets/scripts/RuntimeLevelModel.ts`)
-- `declare('levelModel', 'model', '', { group: 'Level', maxKB: 8192 })`, `declare('levelPieceJson', 'json', '', …)`;
+### 5.7 Model 3D + level JSON
+**New projects: copy the complete template in `assets/Playable/LEVEL_MODEL.md`** (`RuntimeLevelModel.ts`, verbatim,
+only its 3 `HOOK`s change; tested on a real build). It declares `modelFormat: 'cocos'`, so the replacement model is
+compressed exactly like the original imported FBX and the export stays the same size as the original build
+(tractor 77 pieces: float GLB +1137 KB → CC_mesh ~332 KB, while the stripped old model frees ~373 KB).
+Existing projects with their own RuntimeLevelModel: add CC_mesh support = `ccStruct()` + the `ext` branch in `readMesh`
++ the `g.cc` branch in `createPieceMesh` (`new Mesh(); mesh.reset({struct, data}); mesh.initialize()`), allow
+`CC_mesh` in `extensionsRequired`, then add `modelFormat: 'cocos'` to the `levelModel` meta. Order matters: deploy the
+code BEFORE adding the meta (an old build receiving CC_mesh refuses the model and keeps the original).
+The notes below apply to any implementation (alternative design, reference ThreadJam `assets/scripts/RuntimeLevelModel.ts`):
+- `declare('levelModel', 'model', '', { group: 'Level', maxKB: 8192, modelFormat: 'cocos' })`, `declare('levelPieceJson', 'json', '', …)`;
   read synchronously BEFORE the level is built (`RuntimeLevelModel.prepare()` then `LevelController.Init()`).
   Tool converts .fbx → GLB data URL. model/json always reload.
 - Build new pieces by cloning a fully set-up piece already in the scene (material, collider, rigidbody, scripts) and
@@ -214,6 +227,9 @@ Two options:
   | **`[...new Set(x)]`** used to dedupe: Cocos builds transpile spread loosely to `[].concat(new Set(x))` → sends `[Set]`, not uuids (works in editor preview, breaks in build) | always `Array.from(new Set(x))`; never spread a Set/Map/iterator in game code (tool ≥ 1.3.4 flattens it, older tools show `0 mesh`) |
   Verify in the game's console (iframe context): `Báo editor N mesh model cũ…` must show the same N.
   Do not share level-model meshes with prefabs (not scanned → not stripped, or broken if stripped).
+- CC_mesh pitfalls: build a NEW struct per mesh (engine `inflateMesh` mutates it); pass `new Uint8Array(buf.slice(...))`
+  (own buffer), not a view; compressed meshes store half floats, so read bounds from `mesh.struct.minPosition/maxPosition`,
+  not `readAttribute`. Requires engine module `meshopt` (Project Settings › Feature Cropping) unless `modelEncode: false`.
 
 ## 6. preview.config.json (optional, give to tool users)
 ```json
